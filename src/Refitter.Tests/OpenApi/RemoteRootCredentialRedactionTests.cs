@@ -93,4 +93,25 @@ public class RemoteRootCredentialRedactionTests
                 Directory.Delete(workspace, recursive: true);
         }
     }
+
+    [TestMethod]
+    public async Task Failed_Download_Error_Does_Not_Contain_Root_Credentials()
+    {
+        await using var server = new LocalHttpServer("not found", "text/plain", 404, "Not Found");
+
+        Func<Task> act = () => OpenApiDocumentFactory.CreateAsync(WithCredentials(server.Url), allowRemoteReferences: false);
+
+        var exception = (await act.Should().ThrowAsync<InvalidOperationException>()).Which;
+        exception.Message.Should().Contain("Failed to download");
+        exception.Message.Should().NotContain(Password).And.NotContain(User);
+    }
+
+    [TestMethod]
+    public void Telemetry_Settings_Do_Not_Contain_Root_Credentials()
+    {
+        var json = Analytics.SerializeSettings(new Settings { OpenApiPath = WithCredentials("http://127.0.0.1/openapi") });
+
+        json.Should().Contain("127.0.0.1/openapi");
+        json.Should().NotContain(Password).And.NotContain(User);
+    }
 }
