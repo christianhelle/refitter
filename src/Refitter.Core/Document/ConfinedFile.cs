@@ -40,8 +40,8 @@ internal static class ConfinedFile
             {
                 throw new ReferenceResolutionException(
                     $"The file \"{path}\" resolved to a location outside the input document's directory tree when " +
-                    "it was opened. It was replaced by a symbolic link after it was checked; Refitter does not " +
-                    "follow links in referenced files.");
+                    "it was opened, for example because it was replaced by a symbolic link after it was checked. " +
+                    "Refitter does not follow links in referenced files.");
             }
 
             return stream;
@@ -73,8 +73,7 @@ internal static class ConfinedFile
                 if (IsWindows)
                     return Windows.FinalPath(handle);
 
-                var fd = handle.DangerousGetHandle().ToInt32();
-                return IsLinux ? Unix.ReadLink("/proc/self/fd/" + fd) : MacOS.PathOf(fd);
+                return IsLinux ? Linux.PathOf(handle) : MacOS.PathOf(handle);
             }
             catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
             {
@@ -86,7 +85,11 @@ internal static class ConfinedFile
         {
             try
             {
-                if (!IsWindows)
+                // macOS reads the root through the same call as the file, so both paths spell names the same way
+                if (IsMacOS)
+                    return MacOS.PathOfDirectory(path);
+
+                if (IsLinux)
                     return Unix.RealPath(path);
 
                 using var handle = Windows.OpenDirectory(path);
@@ -128,19 +131,53 @@ internal static class ConfinedFile
             }
         }
 
+        private static class Linux
+        {
+            private const int DuplicateCloseOnExec = 1030; // F_DUPFD_CLOEXEC
+
+            [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
+            private static extern int Fcntl(SafeFileHandle fd, int command, int argument);
+
+            [DllImport("libc", EntryPoint = "close", SetLastError = true)]
+            private static extern int Close(int fd);
+
+            // The descriptor number is only available by duplicating the handle; the duplicate refers to the
+            // same open file and is closed again straight away
+            public static string? PathOf(SafeFileHandle handle)
+            {
+                var duplicate = Fcntl(handle, DuplicateCloseOnExec, 0);
+                if (duplicate < 0)
+                    return null;
+
+                try
+                {
+                    return Unix.ReadLink("/proc/self/fd/" + duplicate);
+                }
+                finally
+                {
+                    Close(duplicate);
+                }
+            }
+        }
+
         private static class MacOS
         {
             private const int GetPath = 50; // F_GETPATH
             private const int MaxPathLength = 1024; // MAXPATHLEN
+            private const int ReadOnlyCloseOnExec = 0x1000000; // O_RDONLY | O_CLOEXEC
+
+            // open is variadic, but its mode argument is only read when a file is created
+            [DllImport("libc", EntryPoint = "open", SetLastError = true)]
+            private static extern int Open(string path, int flags);
 
             [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
-            private static extern int Fcntl(int fd, int command, byte[] buffer);
+            private static extern int Fcntl(SafeFileHandle fd, int command, byte[] buffer);
 
             // fcntl is variadic. On Apple arm64 variadic arguments are passed on the stack, so the eight argument
             // registers are filled first to place the buffer where fcntl reads it
             [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
             private static extern int FcntlArm64(
-                int fd,
+                SafeFileHandle fd,
                 int command,
                 IntPtr unused2,
                 IntPtr unused3,
@@ -150,13 +187,23 @@ internal static class ConfinedFile
                 IntPtr unused7,
                 byte[] buffer);
 
-            public static string? PathOf(int fd)
+            public static string? PathOf(SafeFileHandle fd)
             {
                 var buffer = new byte[MaxPathLength];
                 var result = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
                     ? FcntlArm64(fd, GetPath, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, buffer)
                     : Fcntl(fd, GetPath, buffer);
                 return result == -1 ? null : Decode(buffer, Terminator(buffer));
+            }
+
+            public static string? PathOfDirectory(string path)
+            {
+                var fd = Open(path, ReadOnlyCloseOnExec);
+                if (fd < 0)
+                    return null;
+
+                using var handle = new SafeFileHandle((IntPtr)fd, ownsHandle: true);
+                return PathOf(handle);
             }
         }
 
