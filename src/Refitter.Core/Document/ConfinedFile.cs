@@ -1,0 +1,205 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace Refitter.Core;
+
+/// <summary>
+/// Opens a file that must lie inside a directory and confirms, from the open handle, that it does. Checking a
+/// path for links and then opening it by name leaves a window in which the file can be replaced by a link to a
+/// file outside the directory, so the check is repeated on what was actually opened.
+/// </summary>
+internal static class ConfinedFile
+{
+    /// <summary>
+    /// Opens <paramref name="path"/> for reading and verifies that the opened file lies inside
+    /// <paramref name="rootDirectory"/>, after every link on the way to either has been resolved. On platforms
+    /// where the path of an open file cannot be determined (other than Windows, Linux and macOS) the file is
+    /// opened without this verification.
+    /// </summary>
+    /// <exception cref="ReferenceResolutionException">The opened file is outside the directory, or its location
+    /// could not be determined.</exception>
+    public static FileStream OpenRead(string path, string rootDirectory)
+    {
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (!OpenedPath.IsSupported)
+                return stream;
+
+            var opened = OpenedPath.OfFile(stream.SafeFileHandle);
+            var root = OpenedPath.OfDirectory(rootDirectory);
+            if (opened == null || root == null)
+            {
+                throw new ReferenceResolutionException(
+                    $"Could not confirm that the file \"{path}\" opened for '$ref' resolution is inside the input " +
+                    "document's directory tree.");
+            }
+
+            if (!OpenApiDocumentReader.IsWithin(root, opened))
+            {
+                throw new ReferenceResolutionException(
+                    $"The file \"{path}\" resolved to a location outside the input document's directory tree when " +
+                    "it was opened. It was replaced by a symbolic link after it was checked; Refitter does not " +
+                    "follow links in referenced files.");
+            }
+
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Finds the canonical path of open files and directories through the operating system.
+    /// </summary>
+    internal static class OpenedPath
+    {
+        private const int BufferSize = 4096;
+
+        private static readonly bool IsWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+        private static readonly bool IsLinux = RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
+        private static readonly bool IsMacOS = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+
+        public static bool IsSupported => IsWindows || IsLinux || IsMacOS;
+
+        public static string? OfFile(SafeFileHandle handle)
+        {
+            try
+            {
+                if (IsWindows)
+                    return Windows.FinalPath(handle);
+
+                var fd = handle.DangerousGetHandle().ToInt32();
+                return IsLinux ? Unix.ReadLink("/proc/self/fd/" + fd) : MacOS.PathOf(fd);
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+            {
+                return null;
+            }
+        }
+
+        public static string? OfDirectory(string path)
+        {
+            try
+            {
+                if (!IsWindows)
+                    return Unix.RealPath(path);
+
+                using var handle = Windows.OpenDirectory(path);
+                return handle.IsInvalid ? null : Windows.FinalPath(handle);
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+            {
+                return null;
+            }
+        }
+
+        private static string Decode(byte[] buffer, int length) => Encoding.UTF8.GetString(buffer, 0, length);
+
+        private static int Terminator(byte[] buffer)
+        {
+            var length = Array.IndexOf(buffer, (byte)0);
+            return length < 0 ? buffer.Length : length;
+        }
+
+        private static class Unix
+        {
+            [DllImport("libc", EntryPoint = "readlink", SetLastError = true)]
+            private static extern IntPtr NativeReadLink(string path, byte[] buffer, IntPtr size);
+
+            [DllImport("libc", EntryPoint = "realpath", SetLastError = true)]
+            private static extern IntPtr NativeRealPath(string path, byte[] resolved);
+
+            public static string? ReadLink(string path)
+            {
+                var buffer = new byte[BufferSize];
+                var length = NativeReadLink(path, buffer, (IntPtr)buffer.Length).ToInt64();
+                return length <= 0 || length >= buffer.Length ? null : Decode(buffer, (int)length);
+            }
+
+            public static string? RealPath(string path)
+            {
+                var buffer = new byte[BufferSize];
+                return NativeRealPath(path, buffer) == IntPtr.Zero ? null : Decode(buffer, Terminator(buffer));
+            }
+        }
+
+        private static class MacOS
+        {
+            private const int GetPath = 50; // F_GETPATH
+            private const int MaxPathLength = 1024; // MAXPATHLEN
+
+            [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
+            private static extern int Fcntl(int fd, int command, byte[] buffer);
+
+            // fcntl is variadic. On Apple arm64 variadic arguments are passed on the stack, so the eight argument
+            // registers are filled first to place the buffer where fcntl reads it
+            [DllImport("libc", EntryPoint = "fcntl", SetLastError = true)]
+            private static extern int FcntlArm64(
+                int fd,
+                int command,
+                IntPtr unused2,
+                IntPtr unused3,
+                IntPtr unused4,
+                IntPtr unused5,
+                IntPtr unused6,
+                IntPtr unused7,
+                byte[] buffer);
+
+            public static string? PathOf(int fd)
+            {
+                var buffer = new byte[MaxPathLength];
+                var result = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+                    ? FcntlArm64(fd, GetPath, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, buffer)
+                    : Fcntl(fd, GetPath, buffer);
+                return result == -1 ? null : Decode(buffer, Terminator(buffer));
+            }
+        }
+
+        private static class Windows
+        {
+            private const uint ReadAttributes = 0x80; // FILE_READ_ATTRIBUTES
+            private const uint ShareAll = 0x7; // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+            private const uint OpenExisting = 3;
+            private const uint BackupSemantics = 0x02000000; // FILE_FLAG_BACKUP_SEMANTICS, required for directories
+            private const string ExtendedPrefix = @"\\?\";
+            private const string ExtendedUncPrefix = @"\\?\UNC\";
+
+            [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+            private static extern SafeFileHandle CreateFile(
+                string fileName,
+                uint desiredAccess,
+                uint shareMode,
+                IntPtr securityAttributes,
+                uint creationDisposition,
+                uint flagsAndAttributes,
+                IntPtr templateFile);
+
+            [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
+            private static extern uint GetFinalPathNameByHandle(SafeFileHandle file, char[] path, uint length, uint flags);
+
+            public static SafeFileHandle OpenDirectory(string path) =>
+                CreateFile(path, ReadAttributes, ShareAll, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero);
+
+            public static string? FinalPath(SafeFileHandle handle)
+            {
+                var buffer = new char[BufferSize];
+                var length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Length, 0);
+                if (length == 0 || length >= buffer.Length)
+                    return null;
+
+                var path = new string(buffer, 0, (int)length);
+                if (path.StartsWith(ExtendedUncPrefix, StringComparison.Ordinal))
+                    return @"\\" + path.Substring(ExtendedUncPrefix.Length);
+
+                return path.StartsWith(ExtendedPrefix, StringComparison.Ordinal)
+                    ? path.Substring(ExtendedPrefix.Length)
+                    : path;
+            }
+        }
+    }
+}
