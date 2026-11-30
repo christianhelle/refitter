@@ -37,7 +37,8 @@ public static class OpenApiValidator
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                throw new InvalidOperationException($"Failed to download OpenAPI document from '{openApiFile}': {ex.Message}", ex);
+                throw new InvalidOperationException(
+                    UriCredentialRedactor.Redact($"Failed to download OpenAPI document from '{openApiFile}': {ex.Message}"), ex);
             }
 
             set = await OpenApiDocumentReader.ReadAsync(openApiFile, content, allowRemoteReferences, cancellationToken)
