@@ -36,7 +36,7 @@ internal static class ConfinedFile
                     "document's directory tree.");
             }
 
-            if (!OpenApiDocumentReader.IsWithin(root, opened))
+            if (!IsInside(root, opened))
             {
                 throw new ReferenceResolutionException(
                     $"The file \"{path}\" resolved to a location outside the input document's directory tree when " +
@@ -51,6 +51,16 @@ internal static class ConfinedFile
             stream.Dispose();
             throw;
         }
+    }
+
+    // Both paths come from the same operating system call, which spells every name the way it is stored, so
+    // they are compared exactly. Folding case would accept a sibling such as "ROOT" next to "root" in a
+    // case-sensitive directory
+    internal static bool IsInside(string root, string path)
+    {
+        var trimmed = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return path.Equals(trimmed, StringComparison.Ordinal) ||
+               path.StartsWith(trimmed + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -236,6 +246,14 @@ internal static class ConfinedFile
             {
                 var buffer = new char[BufferSize];
                 var length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Length, 0);
+
+                // When the buffer is too small the required size is returned, so retry once with that size
+                if (length >= buffer.Length)
+                {
+                    buffer = new char[length];
+                    length = GetFinalPathNameByHandle(handle, buffer, (uint)buffer.Length, 0);
+                }
+
                 if (length == 0 || length >= buffer.Length)
                     return null;
 

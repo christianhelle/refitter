@@ -79,6 +79,18 @@ public class ConfinedFileTests
     }
 
     [TestMethod]
+    public void IsInside_Compares_Names_Exactly()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "work", "root");
+        var sibling = Path.Combine(Path.GetTempPath(), "work", "ROOT", "secret.json");
+
+        ConfinedFile.IsInside(root, Path.Combine(root, "schemas", "payload.json")).Should().BeTrue();
+        ConfinedFile.IsInside(root + Path.DirectorySeparatorChar, root).Should().BeTrue();
+        ConfinedFile.IsInside(root, sibling).Should().BeFalse();
+        ConfinedFile.IsInside(root, root + "-other" + Path.DirectorySeparatorChar + "payload.json").Should().BeFalse();
+    }
+
+    [TestMethod]
     [Timeout(120_000, CooperativeCancellation = true)]
     public async Task Concurrent_Link_Exchange_Does_Not_Disclose_Outside_Schema()
     {
