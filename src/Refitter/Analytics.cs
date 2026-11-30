@@ -169,6 +169,10 @@ public static class Analytics
         return true;
     }
 
+    // The OpenAPI path can be a URL with credentials, which must never leave the machine
+    internal static string SerializeSettings(Settings settings) =>
+        UriCredentialRedactor.Redact(Serializer.Serialize(settings));
+
     public static async Task LogError(Exception exception, Settings settings)
     {
         if (settings.NoLogging)
@@ -176,7 +180,7 @@ public static class Analytics
 
         ApplyTelemetrySource(settings);
 
-        string json = Serializer.Serialize(settings);
+        string json = SerializeSettings(settings);
         var properties = Serializer.Deserialize<Dictionary<string, object>>(json)!;
         exception
             .ToExceptionless(
