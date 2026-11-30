@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Refitter.Core;
 
@@ -12,6 +13,10 @@ public class UriCredentialRedactorTests
     [DataRow("in \"http://user:p@ss@host/a.json\" was", "in \"http://***@host/a.json\" was")]
     [DataRow("'https://a:b@x/1' and 'http://c:d@y/2'", "'https://***@x/1' and 'http://***@y/2'")]
     [DataRow("HTTP://User:Secret@Host", "HTTP://***@Host")]
+    [DataRow("http://user:it's@host/openapi", "http://***@host/openapi")]
+    [DataRow("from 'http://user:it's@host/openapi': failed", "from 'http://***@host/openapi': failed")]
+    [DataRow("'http://user:secret@host'", "'http://***@host'")]
+    [DataRow("_http://u:p@h/x", "_http://***@h/x")]
     public void Redact_Removes_User_Info(string text, string expected)
     {
         UriCredentialRedactor.Redact(text).Should().Be(expected);
@@ -26,5 +31,14 @@ public class UriCredentialRedactorTests
     public void Redact_Returns_Text_Without_User_Info_Unchanged(string text)
     {
         UriCredentialRedactor.Redact(text).Should().BeSameAs(text);
+    }
+
+    [TestMethod]
+    public void Redact_Withholds_Text_When_Matching_Times_Out()
+    {
+        var text = string.Concat(Enumerable.Repeat("http://" + new string('a', 64), 50_000));
+        var slow = new Regex(UriCredentialRedactor.Pattern, RegexOptions.CultureInvariant, TimeSpan.FromTicks(1));
+
+        UriCredentialRedactor.Redact(text, slow).Should().Be(UriCredentialRedactor.TimedOutMessage);
     }
 }
