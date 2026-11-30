@@ -11,6 +11,15 @@ namespace Refitter.Tests.OpenApi;
 [TestClass]
 public class ConfinedFileTests
 {
+    private readonly List<string> directories = [];
+
+    [TestCleanup]
+    public void Cleanup()
+    {
+        foreach (var directory in directories.Where(Directory.Exists))
+            Directory.Delete(directory, recursive: true);
+    }
+
     private const string InTreeMarker = "InTreeControlCanary";
     private const string OutsideMarker = "OutOfTreeRaceDisclosureCanary";
 
@@ -92,40 +101,62 @@ public class ConfinedFileTests
 
         var stop = 0;
         var swaps = 0;
-        var writer = Task.Run(() =>
+        var writerError = 0;
+        var writer = new Thread(() =>
         {
             while (Volatile.Read(ref stop) == 0)
             {
                 if (Native.RenameAt2(Native.AtCurrentDirectory, child, Native.AtCurrentDirectory, swap, Native.RenameExchange) != 0)
-                    return Marshal.GetLastPInvokeError();
+                {
+                    Volatile.Write(ref writerError, Marshal.GetLastPInvokeError());
+                    return;
+                }
+
                 Interlocked.Increment(ref swaps);
             }
-
-            return 0;
-        });
+        })
+        { IsBackground = true };
 
         var disclosed = false;
+        var generated = 0;
+        var rejected = 0;
+        writer.Start();
         try
         {
-            for (var attempt = 0; attempt < 300 && !disclosed; attempt++)
+            // The writer runs on its own thread, so the race is exercised even when the thread pool is busy
+            SpinWait.SpinUntil(() => Volatile.Read(ref swaps) > 0 || Volatile.Read(ref writerError) != 0, TimeSpan.FromSeconds(10));
+            if (Volatile.Read(ref writerError) is Native.InvalidArgument or Native.NotImplemented)
+                Assert.Inconclusive("renameat2(RENAME_EXCHANGE) is not supported by this file system or C library.");
+
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (!disclosed && Volatile.Read(ref writerError) == 0 &&
+                   (DateTime.UtcNow < deadline || generated == 0 || rejected == 0))
             {
                 try
                 {
                     disclosed = (await GenerateAsync(rootSpec)).Contains(OutsideMarker, StringComparison.Ordinal);
+                    generated++;
                 }
-                catch (Exception)
+                catch (Exception ex) when (ex is ReferenceResolutionException or InvalidOperationException)
                 {
                     // Rejections and reads of a half-swapped state are expected while the writer runs
+                    rejected++;
                 }
+
+                if (DateTime.UtcNow > deadline.AddSeconds(55))
+                    break;
             }
         }
         finally
         {
             Interlocked.Exchange(ref stop, 1);
+            writer.Join();
         }
 
-        (await writer).Should().Be(0, "the exchange writer must keep running");
+        writerError.Should().Be(0, "the exchange writer must keep running");
         swaps.Should().BePositive();
+        generated.Should().BePositive("the race must include reads of the in-tree file");
+        rejected.Should().BePositive("the race must include reads of the swapped link");
         disclosed.Should().BeFalse("a file swapped for an outside link after the check must not be read");
     }
 
@@ -182,9 +213,10 @@ public class ConfinedFileTests
         return generator.Generate();
     }
 
-    private static (string Root, string Outside) CreateDirectories()
+    private (string Root, string Outside) CreateDirectories()
     {
         var baseDirectory = Path.Combine(Path.GetTempPath(), "refitter-confined-" + Guid.NewGuid().ToString("N"));
+        directories.Add(baseDirectory);
         var root = Path.Combine(baseDirectory, "root");
         var outside = Path.Combine(baseDirectory, "outside");
         Directory.CreateDirectory(root);
@@ -208,6 +240,8 @@ public class ConfinedFileTests
     {
         internal const int AtCurrentDirectory = -100;
         internal const uint RenameExchange = 2;
+        internal const int InvalidArgument = 22; // EINVAL
+        internal const int NotImplemented = 38; // ENOSYS
 
         [DllImport("libc", EntryPoint = "renameat2", SetLastError = true)]
         internal static extern int RenameAt2(int oldDirectory, string oldPath, int newDirectory, string newPath, uint flags);
