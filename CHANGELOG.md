@@ -1,10 +1,16 @@
 # Changelog
 
-## [2.4.4](https://github.com/christianhelle/refitter/releases/tag/2.4.4) (2026-11-27)
+## [Unreleased Changes]
 
 ### Features
-- GHSA-4j78-2jpc-xg6w: Neutralize OpenAPI text in console and build output ([#1458](https://github.com/christianhelle/refitter/pull/1458)) ([@christianhelle](https://github.com/christianhelle/))
+- Add support for Refit 17.1.0 ([#1459](https://github.com/christianhelle/refitter/pull/1459)) ([@christianhelle](https://github.com/christianhelle/))
+
+
+## [2.4.4](https://github.com/christianhelle/refitter/releases/tag/2.4.4) (2026-11-27)
+
+### Security Vulnerability Fixes
 - GHSA-7m49-74q2-hxc9: Reject symbolic link as the input OpenAPI document ([#1457](https://github.com/christianhelle/refitter/pull/1457)) ([@christianhelle](https://github.com/christianhelle/))
+- GHSA-4j78-2jpc-xg6w: Neutralize OpenAPI text in console and build output ([#1458](https://github.com/christianhelle/refitter/pull/1458)) ([@christianhelle](https://github.com/christianhelle/))
 
 
 ## [2.4.3](https://github.com/christianhelle/refitter/releases/tag/2.4.3) (2026-11-24)
