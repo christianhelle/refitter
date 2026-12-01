@@ -248,9 +248,14 @@ internal static class OpenApiDocumentReader
             uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) ||
             uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
 
-        private static async Task<string> ReadAllTextAsync(string path, CancellationToken cancellationToken)
+        // The file was checked for links by name before it is opened here, so it could have been replaced by a
+        // link in between. ConfinedFile confirms from the open handle that the file read is inside the input tree
+        private static async Task<string> ReadAllTextAsync(
+            string path,
+            string rootDirectory,
+            CancellationToken cancellationToken)
         {
-            using var reader = new StreamReader(path);
+            using var reader = new StreamReader(ConfinedFile.OpenRead(path, rootDirectory));
             return await reader
                 .ReadToEndWithCancellationAsync(cancellationToken)
                 .ConfigureAwait(false);
@@ -303,7 +308,7 @@ internal static class OpenApiDocumentReader
 
                 try
                 {
-                    content = await ReadAllTextAsync(filePath, cancellationToken).ConfigureAwait(false);
+                    content = await ReadAllTextAsync(filePath, rootDirectory, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
