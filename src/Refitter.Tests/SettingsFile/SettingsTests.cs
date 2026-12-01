@@ -52,6 +52,7 @@ public class SettingsTests
         settings.NoBanner.Should().BeFalse();
         settings.SkipDefaultAdditionalProperties.Should().BeFalse();
         settings.ForceAdditionalProperties.Should().BeFalse();
+        settings.AllowEmptyLeadingRouteParameters.Should().BeFalse();
         settings.OperationNameGenerator.Should().Be(OperationNameGeneratorTypes.Default);
         settings.ImmutableRecords.Should().BeFalse();
         settings.UseApizr.Should().BeFalse();

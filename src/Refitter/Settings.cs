@@ -228,6 +228,11 @@ public sealed class Settings : CommandSettings
     [DefaultValue(false)]
     public bool AllowRemoteReferences { get; set; }
 
+    [Description("Accept route templates whose leading path parameter could be empty. Only safe when callers never pass an empty or null value for that parameter.")]
+    [CommandOption("--allow-empty-leading-route-parameters")]
+    [DefaultValue(false)]
+    public bool AllowEmptyLeadingRouteParameters { get; set; }
+
     [Description("Set to true to skip default additional properties")]
     [CommandOption("--skip-default-additional-properties")]
     [DefaultValue(false)]
