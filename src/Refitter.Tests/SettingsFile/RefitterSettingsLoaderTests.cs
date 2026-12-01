@@ -20,6 +20,16 @@ public class RefitterSettingsLoaderTests
     }
 
     [TestMethod]
+    public void Load_Reads_AllowEmptyLeadingRouteParameters()
+    {
+        const string json = """{"openApiPath": "https://example.com/openapi.json", "allowEmptyLeadingRouteParameters": true}""";
+
+        var settings = RefitterSettingsLoader.Load(json, BaseDirectory);
+
+        settings.AllowEmptyLeadingRouteParameters.Should().BeTrue();
+    }
+
+    [TestMethod]
     public void Load_Throws_On_Invalid_Json()
     {
         var act = () => RefitterSettingsLoader.Load("{ not valid json", BaseDirectory);

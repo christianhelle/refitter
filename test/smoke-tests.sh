@@ -91,12 +91,21 @@ reset_tasks() {
     NETCORE_TASKS=()
 }
 
+# Specs whose routes start with a string path parameter (e.g. uspto's /{dataset}/{version}/fields)
+# are rejected unless explicitly opted in. See GHSA-5fp8-rj9f-m86r.
+spec_extra_args() {
+    case "$(basename "$1")" in
+    uspto.*) printf ' --allow-empty-leading-route-parameters' ;;
+    *) ;;
+    esac
+}
+
 add_standard_task() {
-    STANDARD_TASKS+=("$1|$2|$3|$4")
+    STANDARD_TASKS+=("$1|$2|$3|$4$(spec_extra_args "$1")")
 }
 
 add_netcore_task() {
-    NETCORE_TASKS+=("$1|$2|$3|$4")
+    NETCORE_TASKS+=("$1|$2|$3|$4$(spec_extra_args "$1")")
 }
 
 invoke_child_process() {

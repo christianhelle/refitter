@@ -229,6 +229,30 @@ public class SettingsMapperTests
     }
 
     [TestMethod]
+    public void Map_Should_Copy_AllowEmptyLeadingRouteParameters()
+    {
+        var settings = new Settings
+        {
+            OpenApiPath = "https://example.com/openapi.json",
+            AllowEmptyLeadingRouteParameters = true,
+        };
+
+        var result = SettingsMapper.Map(settings);
+
+        result.AllowEmptyLeadingRouteParameters.Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void Map_Should_Default_AllowEmptyLeadingRouteParameters_To_False()
+    {
+        var settings = new Settings { OpenApiPath = "https://example.com/openapi.json" };
+
+        var result = SettingsMapper.Map(settings);
+
+        result.AllowEmptyLeadingRouteParameters.Should().BeFalse();
+    }
+
+    [TestMethod]
     public void Map_Should_Map_InternalTypeAccessibility()
     {
         var settings = new Settings

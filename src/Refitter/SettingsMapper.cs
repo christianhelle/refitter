@@ -25,6 +25,7 @@ internal static class SettingsMapper
         result.GenerateDefaultAdditionalProperties = !settings.SkipDefaultAdditionalProperties;
         result.ForceAdditionalProperties = settings.ForceAdditionalProperties;
         result.AllowRemoteReferences = settings.AllowRemoteReferences;
+        result.AllowEmptyLeadingRouteParameters = settings.AllowEmptyLeadingRouteParameters;
         result.Silent = settings.Silent;
         result.TypeAccessibility = settings.InternalTypeAccessibility
             ? Core.TypeAccessibility.Internal

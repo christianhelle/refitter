@@ -201,6 +201,7 @@ The following is an example `.refitter` file
   "includeInheritanceHierarchy": false, // Optional. Default=false. Set to true to keep all possible type-instances of inheritance/union types. This works in conjunction with trimUnusedSchema.
   "generateDefaultAdditionalProperties": true, // Optional. default=true
   "forceAdditionalProperties": false, // Optional. default=false
+  "allowEmptyLeadingRouteParameters": false, // Optional. Default=false. Only safe when callers never pass an empty or null value for the leading path parameter
   "operationNameGenerator": "Default", // Optional. May be one of Default, MultipleClientsFromOperationId, MultipleClientsFromPathSegments, MultipleClientsFromFirstTagAndOperationId, MultipleClientsFromFirstTagAndOperationName, MultipleClientsFromFirstTagAndPathSegments, SingleClientFromOperationId, SingleClientFromPathSegments
   "immutableRecords": false,
   "useDynamicQuerystringParameters": true, // Optional. Default=false
@@ -317,6 +318,7 @@ The following is an example `.refitter` file using multiple OpenAPI specificatio
 - `includeInheritanceHierarchy`: Set to `true` to keep all possible type-instances of inheritance/union types. If this is `false` only directly referenced types will be kept. This works in conjunction with `trimUnusedSchema`. Default is `false`
 - `generateDefaultAdditionalProperties`: Set to `false` to skip default additional properties. Default is `true`
 - `forceAdditionalProperties`: Set to `true` to generate additional properties (`[JsonExtensionData]`) on every contract, even when the schema sets `additionalProperties: false`. Useful for read-modify-write clients that must round-trip fields unknown to an older spec. Schema-valued additional properties are left unchanged. Takes precedence over `generateDefaultAdditionalProperties`. Default is `false`
+- `allowEmptyLeadingRouteParameters`: Set to `true` to accept route templates whose leading path parameter could be empty at runtime, for example `/{id}/host/capture` with a string `id`. Disabled by default because such a route becomes a network-path reference (`//host/capture`) when the value is empty. Only enable this when callers never pass an empty or null value for that parameter. Default is `false`
 - `operationNameGenerator`: The NSwag `IOperationNameGenerator` implementation to use. See <https://refitter.github.io/api/Refitter.Core.OperationNameGeneratorTypes.html>
 - `immutableRecords`: Set to `true` to generate contracts as immutable records instead of classes. Default is `false`
 - `useDynamicQuerystringParameters`: Set to `true` to wrap multiple query parameters into a single complex one. Default is `false` (no wrapping). See <https://github.com/reactiveui/refit?tab=readme-ov-file#dynamic-querystring-parameters> for more information.

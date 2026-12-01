@@ -490,6 +490,10 @@
       "description": "Resolve remote (http/https) $ref references inside the OpenAPI document. Disabled by default to prevent generation-time SSRF. Top-level remote document URLs are always allowed.",
       "type": "boolean"
     },
+    "allowEmptyLeadingRouteParameters": {
+      "description": "Accept route templates whose leading path parameter could be empty (GHSA-5fp8-rj9f-m86r). Disabled by default because such a route becomes a network-path reference when the value is empty. Only safe when callers never pass an empty or null value for that parameter. Default is false.",
+      "type": "boolean"
+    },
     "immutableRecords": {
       "description": "Generate contracts as immutable records instead of classes.",
       "type": "boolean"
