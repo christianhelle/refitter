@@ -263,6 +263,11 @@ function MakeFileTag([string]$version, [string]$format, [string]$filename)
 
 function NewGenerationTask([string]$specPath, [string]$namespace, [string]$outputPath, [string]$arguments)
 {
+    # Specs whose routes start with a string path parameter (e.g. uspto's /{dataset}/{version}/fields)
+    # are rejected unless explicitly opted in. See GHSA-5fp8-rj9f-m86r.
+    if ((Split-Path $specPath -Leaf) -like "uspto.*") {
+        $arguments += " --allow-empty-leading-route-parameters"
+    }
     return @{
         SpecPath = $specPath
         Namespace = $namespace
