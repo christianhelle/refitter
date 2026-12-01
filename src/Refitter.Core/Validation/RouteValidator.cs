@@ -15,7 +15,10 @@ namespace Refitter.Core.Validation;
 /// </summary>
 internal static class RouteValidator
 {
-    private static readonly Regex PlaceholderPattern = new(@"\{([^{}]*)\}", RegexOptions.CultureInvariant);
+    private static readonly Regex PlaceholderPattern = new(
+        @"\{([^{}]*)\}",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     /// <summary>
     /// Types that Refit cannot format as an empty string. Nullable and reference types are not listed,
