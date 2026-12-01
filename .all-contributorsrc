@@ -1055,6 +1055,15 @@
       "contributions": [
         "security"
       ]
+    },
+    {
+      "login": "garbleartistry",
+      "name": "Garble Artistry",
+      "avatar_url": "https://avatars.githubusercontent.com/u/355106950?v=4",
+      "profile": "https://github.com/garbleartistry",
+      "contributions": [
+        "security"
+      ]
     }
   ],
   "contributorsPerLine": 7,
