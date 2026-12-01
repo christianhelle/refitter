@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using AwesomeAssertions;
 using Refitter.Core;
 
@@ -76,6 +77,35 @@ public class ConfinedFileTests
         using var reader = new StreamReader(ConfinedFile.OpenRead(Path.Combine(linkedRoot, "payload.json"), linkedRoot));
 
         reader.ReadToEnd().Should().Be(InTreeMarker);
+    }
+
+    [TestMethod]
+    public void OpenRead_Rejects_Root_Whose_Name_Is_Not_Valid_Utf8()
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            Assert.Inconclusive("Only Linux file systems accept names that are not valid UTF-8.");
+
+        // A name with an invalid byte must not decode to the same text as a different name, so the root is
+        // reached through a link to a directory named "root" followed by byte 0xFF
+        var (_, outside) = CreateDirectories();
+        var invalid = Encoding.UTF8.GetBytes(Path.Combine(outside, "root")).Append((byte)0xFF).Append((byte)0).ToArray();
+        Native.MakeDirectory(invalid, Convert.ToUInt32("755", 8)).Should().Be(0);
+        var linkedRoot = Path.Combine(outside, "linked-root");
+        Native.SymbolicLink(invalid, Encoding.UTF8.GetBytes(linkedRoot + "\0")).Should().Be(0);
+        var file = Path.Combine(linkedRoot, "payload.json");
+        File.WriteAllText(file, InTreeMarker);
+        try
+        {
+            var act = () => ConfinedFile.OpenRead(file, linkedRoot);
+
+            act.Should().Throw<ReferenceResolutionException>().WithMessage("Could not confirm*");
+        }
+        finally
+        {
+            // .NET cannot spell the invalid name to delete it, so it is emptied and removed here
+            File.Delete(file);
+            Native.RemoveDirectory(invalid);
+        }
     }
 
     [TestMethod]
@@ -274,6 +304,15 @@ public class ConfinedFileTests
         internal const uint RenameExchange = 2;
         internal const int InvalidArgument = 22; // EINVAL
         internal const int NotImplemented = 38; // ENOSYS
+
+        [DllImport("libc", EntryPoint = "mkdir", SetLastError = true)]
+        internal static extern int MakeDirectory(byte[] path, uint mode);
+
+        [DllImport("libc", EntryPoint = "rmdir", SetLastError = true)]
+        internal static extern int RemoveDirectory(byte[] path);
+
+        [DllImport("libc", EntryPoint = "symlink", SetLastError = true)]
+        internal static extern int SymbolicLink(byte[] target, byte[] linkPath);
 
         [DllImport("libc", EntryPoint = "renameat2", SetLastError = true)]
         internal static extern int RenameAt2(int oldDirectory, string oldPath, int newDirectory, string newPath, uint flags);

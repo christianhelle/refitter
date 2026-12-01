@@ -77,6 +77,10 @@ internal static class ConfinedFile
     {
         private const int BufferSize = 4096;
 
+        // Invalid bytes are rejected rather than replaced, since replacing them could make two different names
+        // decode to the same text. Paths whose names are not valid UTF-8 therefore cannot be confirmed
+        private static readonly Encoding StrictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
         private static readonly bool IsWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
         private static readonly bool IsLinux = RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
         private static readonly bool IsMacOS = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
@@ -98,7 +102,7 @@ internal static class ConfinedFile
 
                 return IsLinux ? Linux.PathOf(handle) : MacOS.PathOf(handle);
             }
-            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+            catch (Exception ex) when (IsUnavailable(ex))
             {
                 return null;
             }
@@ -118,13 +122,16 @@ internal static class ConfinedFile
                 using var handle = Windows.OpenDirectory(path);
                 return handle.IsInvalid ? null : Windows.FinalPath(handle);
             }
-            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+            catch (Exception ex) when (IsUnavailable(ex))
             {
                 return null;
             }
         }
 
-        private static string Decode(byte[] buffer, int length) => Encoding.UTF8.GetString(buffer, 0, length);
+        private static bool IsUnavailable(Exception ex) =>
+            ex is DllNotFoundException or EntryPointNotFoundException or DecoderFallbackException;
+
+        private static string Decode(byte[] buffer, int length) => StrictUtf8.GetString(buffer, 0, length);
 
         private static int Terminator(byte[] buffer)
         {
