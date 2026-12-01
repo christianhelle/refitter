@@ -283,6 +283,15 @@ internal class InterfaceGenerator
         yield return new(interfaceName, code.ToString());
     }
 
+    private void ValidateRoute(ParameterList parameterList)
+    {
+        RouteValidator.EnsureRelativeRoute(parameterList.Path);
+        if (!settings.AllowEmptyLeadingRouteParameters)
+        {
+            RouteValidator.EnsureRelativeAfterEmptySubstitution(parameterList.Path, parameterList.Parameters);
+        }
+    }
+
     // Returns the wrapper types (dynamic querystring and multipart form object) the method's parameters use
     private List<GeneratedCode> GenerateMethod(
         OpenApiOperationInfo op,
@@ -343,11 +352,7 @@ internal class InterfaceGenerator
             code.AppendLine($"{Separator}{Separator}{attribute}");
         }
 
-        RouteValidator.EnsureRelativeRoute(parameterList.Path);
-        if (!settings.AllowEmptyLeadingRouteParameters)
-        {
-            RouteValidator.EnsureRelativeAfterEmptySubstitution(parameterList.Path, parameterList.Parameters);
-        }
+        ValidateRoute(parameterList);
         code.AppendLine($"{Separator}{Separator}[{verb}(\"{ParameterNaming.EscapeString(parameterList.Path)}\")]")
             .AppendLine($"{Separator}{Separator}{returnType} {methodName}({parameterList.Render()});")
             .AppendLine();
