@@ -114,4 +114,40 @@ public class RemoteRootCredentialRedactionTests
         json.Should().Contain("127.0.0.1/openapi");
         json.Should().NotContain(Password).And.NotContain(User);
     }
+
+    [TestMethod]
+    public void Telemetry_Exception_Does_Not_Contain_Inner_Credentials()
+    {
+        var inner = new HttpRequestException("Request to " + WithCredentials("http://127.0.0.1/openapi") + " failed");
+        var exception = new InvalidOperationException("Failed to download", inner);
+
+        var reported = Analytics.RedactForTelemetry(exception);
+
+        reported.ToString().Should().Contain("127.0.0.1/openapi").And.Contain("Failed to download");
+        reported.ToString().Should().NotContain(Password).And.NotContain(User);
+    }
+
+    [TestMethod]
+    public void Telemetry_Exception_Without_Credentials_Is_Reported_Unchanged()
+    {
+        var exception = new InvalidOperationException("Failed to download http://127.0.0.1/openapi");
+
+        Analytics.RedactForTelemetry(exception).Should().BeSameAs(exception);
+    }
+
+    [TestMethod]
+    public void Telemetry_Settings_Withheld_After_Redaction_Timeout_Are_Reported_As_Placeholder()
+    {
+        var properties = Analytics.SettingsProperties(UriCredentialRedactor.TimedOutMessage);
+
+        properties.Should().ContainKey("settings").WhoseValue.Should().Be(UriCredentialRedactor.TimedOutMessage);
+    }
+
+    [TestMethod]
+    public void Telemetry_Settings_Are_Reported_As_Properties()
+    {
+        var properties = Analytics.SettingsProperties(Analytics.SerializeSettings(new Settings { OpenApiPath = "openapi.json" }));
+
+        properties.Should().ContainKey("openApiPath");
+    }
 }
