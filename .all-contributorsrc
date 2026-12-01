@@ -1064,6 +1064,15 @@
       "contributions": [
         "security"
       ]
+    },
+    {
+      "login": "rexpository",
+      "name": "Rex Liu",
+      "avatar_url": "https://avatars.githubusercontent.com/u/30176934?v=4",
+      "profile": "http://rexliu.com",
+      "contributions": [
+        "security"
+      ]
     }
   ],
   "contributorsPerLine": 7,
