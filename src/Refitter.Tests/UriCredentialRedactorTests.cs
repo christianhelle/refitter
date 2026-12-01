@@ -17,6 +17,7 @@ public class UriCredentialRedactorTests
     [DataRow("from 'http://user:it's@host/openapi': failed", "from 'http://***@host/openapi': failed")]
     [DataRow("'http://user:secret@host'", "'http://***@host'")]
     [DataRow("_http://u:p@h/x", "_http://***@h/x")]
+    [DataRow(@"{""openApiPath"":""http:\/\/user:secret@host\/openapi""}", @"{""openApiPath"":""http:\/\/***@host\/openapi""}")]
     public void Redact_Removes_User_Info(string text, string expected)
     {
         UriCredentialRedactor.Redact(text).Should().Be(expected);
@@ -28,6 +29,7 @@ public class UriCredentialRedactorTests
     [DataRow("http://host/spec.json?mail=a@b.c")]
     [DataRow("contact user@example.com")]
     [DataRow("/local/path/spec.json")]
+    [DataRow(@"{""openApiPath"":""http:\/\/host\/path\/user@example.com""}")]
     public void Redact_Returns_Text_Without_User_Info_Unchanged(string text)
     {
         UriCredentialRedactor.Redact(text).Should().BeSameAs(text);

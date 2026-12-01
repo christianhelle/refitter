@@ -10,13 +10,14 @@ internal static class UriCredentialRedactor
 {
     internal const string Placeholder = "***";
 
-    internal const string Pattern = @"(?<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*://)[^/?#\s""<>]*@";
+    internal const string Pattern = @"(?<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*:(?:\\?/){2})[^/?#\s""<>]*@";
 
     internal const string TimedOutMessage = "<message redacted>";
 
     // The authority of a URL runs from "://" to the next '/', '?', '#', whitespace, double quote or angle
-    // bracket. Apostrophes are valid in user-info, so they do not end it. The user-info ends at the last '@'
-    // within the authority, so an unencoded '@' in a password is redacted too
+    // bracket. JSON may escape each slash as "\/", so ":\/\/" starts an authority too. Apostrophes are valid
+    // in user-info, so they do not end it. The user-info ends at the last '@' within the authority, so an
+    // unencoded '@' in a password is redacted too
     private static readonly Regex UserInfo = new(Pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>
@@ -30,8 +31,11 @@ internal static class UriCredentialRedactor
     // The whole text is withheld when matching times out, since it may still contain credentials
     internal static string Redact(string text, Regex userInfo)
     {
-        if (string.IsNullOrEmpty(text) || text.IndexOf("://", StringComparison.Ordinal) < 0)
+        if (string.IsNullOrEmpty(text) ||
+            (text.IndexOf("://", StringComparison.Ordinal) < 0 && text.IndexOf(@":\/\/", StringComparison.Ordinal) < 0))
+        {
             return text;
+        }
 
         try
         {
