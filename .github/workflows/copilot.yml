@@ -1,0 +1,19 @@
+
+name: Copilot Automation
+on:
+  workflow_dispatch:
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install Copilot CLI
+        run: npm install -g @github/copilot
+      - name: Run Copilot Analysis
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.PAT }}
+        run: |
+          copilot --model fusion --reasoning-effort high --yolo --prompt "Check and verify whether new or draft security advisories have merit. If so, implement a fix using nano commits and tdd. Commit code as Christian Helle <christian.helle@outlook.com>. Hand over implementation to GPT-6 Luna with Max reasoning effort. Create individual pull requests for each fix and ensure that they pass all tests before creating the pull request."
