@@ -96,6 +96,7 @@ reset_tasks() {
 spec_extra_args() {
     case "$(basename "$1")" in
     uspto.*) printf ' --allow-empty-leading-route-parameters' ;;
+    *) ;;
     esac
 }
 
