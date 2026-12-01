@@ -79,6 +79,26 @@ public class ConfinedFileTests
     }
 
     [TestMethod]
+    [DataRow(null, "/root")]
+    [DataRow("/root/payload.json", null)]
+    public void Check_Rejects_Path_That_Could_Not_Be_Determined(string? opened, string? root)
+    {
+        var act = () => ConfinedFile.Check("payload.json", opened, root);
+
+        act.Should().Throw<ReferenceResolutionException>().WithMessage("Could not confirm*");
+    }
+
+    [TestMethod]
+    public void Check_Accepts_Path_Inside_Root()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "root");
+
+        var act = () => ConfinedFile.Check("payload.json", Path.Combine(root, "payload.json"), root);
+
+        act.Should().NotThrow();
+    }
+
+    [TestMethod]
     public void IsInside_Compares_Names_Exactly()
     {
         var root = Path.Combine(Path.GetTempPath(), "work", "root");

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -24,32 +25,35 @@ internal static class ConfinedFile
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         try
         {
-            if (!OpenedPath.IsSupported)
-                return stream;
-
-            var opened = OpenedPath.OfFile(stream.SafeFileHandle);
-            var root = OpenedPath.OfDirectory(rootDirectory);
-            if (opened == null || root == null)
-            {
-                throw new ReferenceResolutionException(
-                    $"Could not confirm that the file \"{path}\" opened for '$ref' resolution is inside the input " +
-                    "document's directory tree.");
-            }
-
-            if (!IsInside(root, opened))
-            {
-                throw new ReferenceResolutionException(
-                    $"The file \"{path}\" resolved to a location outside the input document's directory tree when " +
-                    "it was opened, for example because it was replaced by a symbolic link after it was checked. " +
-                    "Refitter does not follow links in referenced files.");
-            }
-
+            OpenedPath.Verify(path, stream.SafeFileHandle, rootDirectory);
             return stream;
         }
         catch
         {
             stream.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Throws unless <paramref name="opened"/>, the real path of the opened file, lies inside
+    /// <paramref name="root"/>, the real path of the input directory. A null path means it could not be determined.
+    /// </summary>
+    internal static void Check(string path, string? opened, string? root)
+    {
+        if (opened == null || root == null)
+        {
+            throw new ReferenceResolutionException(
+                $"Could not confirm that the file \"{path}\" opened for '$ref' resolution is inside the input " +
+                "document's directory tree.");
+        }
+
+        if (!IsInside(root, opened))
+        {
+            throw new ReferenceResolutionException(
+                $"The file \"{path}\" resolved to a location outside the input document's directory tree when " +
+                "it was opened, for example because it was replaced by a symbolic link after it was checked. " +
+                "Refitter does not follow links in referenced files.");
         }
     }
 
@@ -64,8 +68,11 @@ internal static class ConfinedFile
     }
 
     /// <summary>
-    /// Finds the canonical path of open files and directories through the operating system.
+    /// Finds the canonical path of open files and directories through the operating system. Each platform's calls
+    /// only run on that platform, so they are covered by the reference confinement workflow on macOS and Windows
+    /// rather than by the Linux coverage run.
     /// </summary>
+    [ExcludeFromCodeCoverage]
     internal static class OpenedPath
     {
         private const int BufferSize = 4096;
@@ -75,6 +82,12 @@ internal static class ConfinedFile
         private static readonly bool IsMacOS = RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
 
         public static bool IsSupported => IsWindows || IsLinux || IsMacOS;
+
+        public static void Verify(string path, SafeFileHandle handle, string rootDirectory)
+        {
+            if (IsSupported)
+                Check(path, OfFile(handle), OfDirectory(rootDirectory));
+        }
 
         public static string? OfFile(SafeFileHandle handle)
         {
@@ -119,6 +132,7 @@ internal static class ConfinedFile
             return length < 0 ? buffer.Length : length;
         }
 
+        [ExcludeFromCodeCoverage]
         private static class Unix
         {
             [DllImport("libc", EntryPoint = "readlink", SetLastError = true)]
@@ -141,6 +155,7 @@ internal static class ConfinedFile
             }
         }
 
+        [ExcludeFromCodeCoverage]
         private static class Linux
         {
             private const int DuplicateCloseOnExec = 1030; // F_DUPFD_CLOEXEC
@@ -170,6 +185,7 @@ internal static class ConfinedFile
             }
         }
 
+        [ExcludeFromCodeCoverage]
         private static class MacOS
         {
             private const int GetPath = 50; // F_GETPATH
@@ -217,6 +233,7 @@ internal static class ConfinedFile
             }
         }
 
+        [ExcludeFromCodeCoverage]
         private static class Windows
         {
             private const uint ReadAttributes = 0x80; // FILE_READ_ATTRIBUTES
