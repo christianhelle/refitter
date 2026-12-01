@@ -91,6 +91,7 @@ OPTIONS:
         --skip-default-additional-properties                     Set to true to skip default additional properties
         --force-additional-properties                            Generate additional properties on every contract, even when the schema sets additionalProperties to false
         --allow-remote-refs                                      Resolve remote (http/https) $ref references inside the document. Disabled by default to prevent generation-time SSRF
+        --allow-empty-leading-route-parameters                   Accept route templates whose leading path parameter could be empty. Only safe when callers never pass an empty or null value for that parameter.
         --simple-output                                          Generate output with no color, no formatting, no emojis, and no banners suitable for terminal or IDE output
         --collection-format                      Multi           Determines the format of collection parameters. May be one of:
                                                                  - Multi (separate parameter instances for each array item)
