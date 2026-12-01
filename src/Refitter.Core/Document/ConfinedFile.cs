@@ -197,6 +197,7 @@ internal static class ConfinedFile
         {
             private const int GetPath = 50; // F_GETPATH
             private const int MaxPathLength = 1024; // MAXPATHLEN
+            private const int SearchCloseOnExec = 0x41100000; // O_SEARCH | O_CLOEXEC
             private const int ReadOnlyCloseOnExec = 0x1000000; // O_RDONLY | O_CLOEXEC
 
             // open is variadic, but its mode argument is only read when a file is created
@@ -229,9 +230,14 @@ internal static class ConfinedFile
                 return result == -1 ? null : Decode(buffer, Terminator(buffer));
             }
 
+            // A search-only handle needs no permission to list the directory, only to look up names in it, as
+            // reading a file by its path does. Versions of macOS without O_SEARCH reject it, so the directory is
+            // then opened for reading instead
             public static string? PathOfDirectory(string path)
             {
-                var fd = Open(path, ReadOnlyCloseOnExec);
+                var fd = Open(path, SearchCloseOnExec);
+                if (fd < 0)
+                    fd = Open(path, ReadOnlyCloseOnExec);
                 if (fd < 0)
                     return null;
 
