@@ -19,7 +19,7 @@ public class OpenApiUrlTests
     [DataRow("https://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/ingram-micro.json")]
     public async Task Can_Build_Generated_Code_From_OpenApi_v3_Url_Json(string url)
     {
-        var settings = new RefitGeneratorSettings { OpenApiPath = url };
+        var settings = new RefitGeneratorSettings { OpenApiPath = url, AllowEmptyLeadingRouteParameters = true };
         var sut = await RefitGenerator.CreateAsync(settings);
         var generatedCode = sut.Generate();
         BuildHelper
@@ -36,7 +36,7 @@ public class OpenApiUrlTests
     [DataRow("https://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/uspto.yaml")]
     public async Task Can_Build_Generated_Code_From_OpenApi_v3_Url_Yaml(string url)
     {
-        var settings = new RefitGeneratorSettings { OpenApiPath = url };
+        var settings = new RefitGeneratorSettings { OpenApiPath = url, AllowEmptyLeadingRouteParameters = true };
         var sut = await RefitGenerator.CreateAsync(settings);
         var generatedCode = sut.Generate();
         BuildHelper

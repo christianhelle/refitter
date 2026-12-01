@@ -47,6 +47,16 @@ public class RefitGeneratorSettings : IOutputConfiguration, INamingConfiguration
     public bool AllowRemoteReferences { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether route templates whose leading path parameter could be empty
+    /// are accepted. Disabled by default: such a route becomes a network-path reference (for example
+    /// <c>//host/capture</c>) when the parameter is empty at runtime. See GHSA-5fp8-rj9f-m86r. Only enable this
+    /// when callers never pass an empty or null value for that parameter.
+    /// </summary>
+    [Description("Accept route templates whose leading path parameter could be empty. Only safe when callers never pass an empty or null value for that parameter. Default is false.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllowEmptyLeadingRouteParameters { get; set; }
+
+    /// <summary>
     /// Gets or sets the namespace for the generated code. (default: GeneratedCode)
     /// </summary>
     [Description("The namespace for the generated code. Default is GeneratedCode.")]

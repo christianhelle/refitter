@@ -344,6 +344,10 @@ internal class InterfaceGenerator
         }
 
         RouteValidator.EnsureRelativeRoute(parameterList.Path);
+        if (!settings.AllowEmptyLeadingRouteParameters)
+        {
+            RouteValidator.EnsureRelativeAfterEmptySubstitution(parameterList.Path, parameterList.Parameters);
+        }
         code.AppendLine($"{Separator}{Separator}[{verb}(\"{ParameterNaming.EscapeString(parameterList.Path)}\")]")
             .AppendLine($"{Separator}{Separator}{returnType} {methodName}({parameterList.Render()});")
             .AppendLine();
