@@ -3,7 +3,7 @@ namespace Refitter.Core;
 /// <summary>
 /// Thrown when an OpenAPI document contains a <c>$ref</c> that Refitter refuses to resolve, such as a
 /// remote reference (when remote references are disabled) or a local reference that escapes the input
-/// document's directory tree.
+/// document's directory tree. URL credentials are removed from the message.
 /// </summary>
 public sealed class ReferenceResolutionException : Exception
 {
@@ -12,7 +12,7 @@ public sealed class ReferenceResolutionException : Exception
     /// </summary>
     /// <param name="message">The error message.</param>
     public ReferenceResolutionException(string message)
-        : base(message)
+        : base(UriCredentialRedactor.Redact(message))
     {
     }
 
@@ -22,7 +22,7 @@ public sealed class ReferenceResolutionException : Exception
     /// <param name="message">The error message.</param>
     /// <param name="innerException">The inner exception.</param>
     public ReferenceResolutionException(string message, Exception innerException)
-        : base(message, innerException)
+        : base(UriCredentialRedactor.Redact(message), innerException)
     {
     }
 

@@ -120,7 +120,8 @@ public static class OpenApiDocumentFactory
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                throw new InvalidOperationException($"Failed to download OpenAPI document from '{openApiPath}': {ex.Message}", ex);
+                throw new InvalidOperationException(
+                    UriCredentialRedactor.Redact($"Failed to download OpenAPI document from '{openApiPath}': {ex.Message}"), ex);
             }
 
             return await OpenApiDocumentReader

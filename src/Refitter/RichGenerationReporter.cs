@@ -287,7 +287,7 @@ internal sealed class RichGenerationReporter : IGenerationReporter
     public void ReportExceptionDetails(Exception exception)
     {
         AnsiConsole.MarkupLine("[bold red]🐛 Exception Details:[/]");
-        AnsiConsole.WriteLine(ConsoleOutputSanitizer.NeutralizeCommands(exception.ToString()));
+        AnsiConsole.WriteLine(ConsoleOutputSanitizer.NeutralizeCommands(UriCredentialRedactor.Redact(exception.ToString())));
         AnsiConsole.WriteLine();
     }
 

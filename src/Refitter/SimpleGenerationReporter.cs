@@ -161,7 +161,7 @@ internal sealed class SimpleGenerationReporter : IGenerationReporter
     public void ReportExceptionDetails(Exception exception)
     {
         Console.WriteLine("Exception Details:");
-        Console.WriteLine(ConsoleOutputSanitizer.NeutralizeCommands(exception.ToString()));
+        Console.WriteLine(ConsoleOutputSanitizer.NeutralizeCommands(UriCredentialRedactor.Redact(exception.ToString())));
         Console.WriteLine();
     }
 

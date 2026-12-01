@@ -501,7 +501,7 @@ internal sealed class RefitterSourceGenerator : IIncrementalGenerator
         new(
             "REFITTER005",
             "Refitter File Contents",
-            json,
+            UriCredentialRedactor.Redact(json),
             DiagnosticSeverity.Info);
 
     private static GeneratedDiagnostic CreateIsoDateFormatOverrideDiagnostic() =>

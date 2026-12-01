@@ -9,7 +9,9 @@ namespace Refitter.Tests.TestUtilities;
 /// </summary>
 public sealed class LoopbackHttpServer : IDisposable
 {
-    private readonly HttpListener listener = new();
+    private const int MaxStartAttempts = 10;
+
+    private HttpListener listener = new();
     private readonly Func<string, byte[]?> bodyFor;
     private readonly string contentType;
     private int requestCount;
@@ -40,18 +42,35 @@ public sealed class LoopbackHttpServer : IDisposable
         bodyFor = path => bodiesByPath.TryGetValue(path, out var body) ? Encoding.UTF8.GetBytes(body) : null;
     }
 
+    // The free port is found with a probe socket that is closed before the listener binds it, so another test can
+    // take the port in between. A listener that fails to start is closed, so retry with a new one on a new port
     private string StartListening()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var baseUrl = $"http://127.0.0.1:{FindFreePort()}/";
+            try
+            {
+                listener.Prefixes.Add(baseUrl);
+                listener.Start();
+                _ = Task.Run(ServeAsync);
+                return baseUrl;
+            }
+            catch (HttpListenerException) when (attempt < MaxStartAttempts)
+            {
+                listener.Close();
+                listener = new HttpListener();
+            }
+        }
+    }
+
+    private static int FindFreePort()
     {
         var probe = new TcpListener(IPAddress.Loopback, 0);
         probe.Start();
         var port = ((IPEndPoint)probe.LocalEndpoint).Port;
         probe.Stop();
-
-        var baseUrl = $"http://127.0.0.1:{port}/";
-        listener.Prefixes.Add(baseUrl);
-        listener.Start();
-        _ = Task.Run(ServeAsync);
-        return baseUrl;
+        return port;
     }
 
     /// <summary>

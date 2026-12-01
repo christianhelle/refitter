@@ -169,6 +169,27 @@ public static class Analytics
         return true;
     }
 
+    // The OpenAPI path can be a URL with credentials, which must never leave the machine
+    internal static string SerializeSettings(Settings settings) =>
+        UriCredentialRedactor.Redact(Serializer.Serialize(settings));
+
+    // Redacting withholds the whole text when matching times out, and that text is not JSON
+    internal static Dictionary<string, object> SettingsProperties(string json) =>
+        json == UriCredentialRedactor.TimedOutMessage
+            ? new Dictionary<string, object> { ["settings"] = json }
+            : Serializer.Deserialize<Dictionary<string, object>>(json)!;
+
+    // Inner exceptions keep their original messages, which can contain the OpenAPI document URL. When any text
+    // of the exception carries URL credentials, a copy of its redacted text is reported instead
+    internal static Exception RedactForTelemetry(Exception exception)
+    {
+        var text = exception.ToString();
+        var redacted = UriCredentialRedactor.Redact(text);
+        return ReferenceEquals(redacted, text) ? exception : new RedactedException(redacted);
+    }
+
+    private sealed class RedactedException(string message) : Exception(message);
+
     public static async Task LogError(Exception exception, Settings settings)
     {
         if (settings.NoLogging)
@@ -176,9 +197,10 @@ public static class Analytics
 
         ApplyTelemetrySource(settings);
 
-        string json = Serializer.Serialize(settings);
-        var properties = Serializer.Deserialize<Dictionary<string, object>>(json)!;
-        exception
+        string json = SerializeSettings(settings);
+        var properties = SettingsProperties(json);
+        var reported = RedactForTelemetry(exception);
+        reported
             .ToExceptionless(
                 new ContextData(
                     properties))
@@ -187,7 +209,7 @@ public static class Analytics
         await ExceptionlessClient.Default.ProcessQueueAsync();
 
         telemetryClient.TrackException(
-            exception,
+            reported,
             new Dictionary<string, string>
             {
                 { "settings", json }
