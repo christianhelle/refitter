@@ -5,6 +5,10 @@
 ### Features
 - Add support for Refit 17.1.0 ([#1459](https://github.com/christianhelle/refitter/pull/1459)) ([@christianhelle](https://github.com/christianhelle/))
 
+### Security Vulnerability Fixes
+- GHSA-h355-g483-xc92: Verify the opened path of local $ref files ([#1462](https://github.com/christianhelle/refitter/pull/1462)) ([@christianhelle](https://github.com/christianhelle/))
+- GHSA-jv35-h3j3-x255: Redact URL credentials from error output ([#1461](https://github.com/christianhelle/refitter/pull/1461)) ([@christianhelle](https://github.com/christianhelle/))
+
 
 ## [2.4.4](https://github.com/christianhelle/refitter/releases/tag/2.4.4) (2026-11-27)
 
