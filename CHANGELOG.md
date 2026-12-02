@@ -2,10 +2,17 @@
 
 ## [Unreleased Changes]
 
+### Merged Pull Requests
+- Bump actions/checkout from 4 to 7 ([#1467](https://github.com/christianhelle/refitter/pull/1467)) (@dependabot[bot])
+- docs: add rexpository as a contributor for security ([#1464](https://github.com/christianhelle/refitter/pull/1464)) (@allcontributors[bot])
+- docs: add garbleartistry as a contributor for security ([#1463](https://github.com/christianhelle/refitter/pull/1463)) (@allcontributors[bot])
+
 ### Features
+- Fix SonarCloud security issues in Copilot workflow ([#1468](https://github.com/christianhelle/refitter/pull/1468)) ([@christianhelle](https://github.com/christianhelle/))
 - Add support for Refit 17.1.0 ([#1459](https://github.com/christianhelle/refitter/pull/1459)) ([@christianhelle](https://github.com/christianhelle/))
 
 ### Security Vulnerability Fixes
+- GHSA-5fp8-rj9f-m86r: Reject routes that become network paths when a leading path parameter is empty ([#1465](https://github.com/christianhelle/refitter/pull/1465)) ([@christianhelle](https://github.com/christianhelle/))
 - GHSA-h355-g483-xc92: Verify the opened path of local $ref files ([#1462](https://github.com/christianhelle/refitter/pull/1462)) ([@christianhelle](https://github.com/christianhelle/))
 - GHSA-jv35-h3j3-x255: Redact URL credentials from error output ([#1461](https://github.com/christianhelle/refitter/pull/1461)) ([@christianhelle](https://github.com/christianhelle/))
 
