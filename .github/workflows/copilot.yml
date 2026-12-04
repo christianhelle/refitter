@@ -2,6 +2,8 @@
 name: Copilot Automation
 on:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   fix-security-vulnerabilities:
     runs-on: ubuntu-latest
