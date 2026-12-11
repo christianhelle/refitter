@@ -34,8 +34,8 @@
         <!-- Refit 17 dropped net8.0, net9.0 and net462 -->
         <PackageReference Include="Refit" Version="16.4.0" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0' Or '$(TargetFramework)' == 'net462'" />
         <PackageReference Include="Refit.HttpClientFactory" Version="16.4.0" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0' Or '$(TargetFramework)' == 'net462'" />
-        <PackageReference Include="Refit" Version="17.1.0" Condition="'$(TargetFramework)' != 'net8.0' And '$(TargetFramework)' != 'net9.0' And '$(TargetFramework)' != 'net462'" />
-        <PackageReference Include="Refit.HttpClientFactory" Version="17.1.0" Condition="'$(TargetFramework)' != 'net8.0' And '$(TargetFramework)' != 'net9.0' And '$(TargetFramework)' != 'net462'" />
+        <PackageReference Include="Refit" Version="18.2.1" Condition="'$(TargetFramework)' != 'net8.0' And '$(TargetFramework)' != 'net9.0' And '$(TargetFramework)' != 'net462'" />
+        <PackageReference Include="Refit.HttpClientFactory" Version="18.2.1" Condition="'$(TargetFramework)' != 'net8.0' And '$(TargetFramework)' != 'net9.0' And '$(TargetFramework)' != 'net462'" />
         <PackageReference Include="Polly" Version="8.9.1" />
         <PackageReference Include="Polly.Contrib.WaitAndRetry" Version="1.1.1" />
         <PackageReference Include="Polly.Extensions.Http" Version="3.0.0" />
