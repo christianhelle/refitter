@@ -50,9 +50,7 @@ internal static class RemoteDocumentDownloader
         long maxBytes,
         CancellationToken cancellationToken)
     {
-        using var response = await SharedClient.Value
-            .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
+        using var response = await GetFollowingAllowedRedirectsAsync(url, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.ContentLength > maxBytes)
@@ -76,6 +74,50 @@ internal static class RemoteDocumentDownloader
         using var reader = new StreamReader(buffer, GetEncoding(response), detectEncodingFromByteOrderMarks: true);
         return await reader.ReadToEndWithCancellationAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Sends the request and follows redirects one hop at a time, so each server-chosen destination can be
+    /// checked before the request is sent. The shared client does not follow redirects by itself.
+    /// </summary>
+    private static async Task<HttpResponseMessage> GetFollowingAllowedRedirectsAsync(
+        string url,
+        CancellationToken cancellationToken)
+    {
+        var uri = new Uri(url, UriKind.Absolute);
+        for (var hop = 0; ; hop++)
+        {
+            var response = await SharedClient.Value
+                .GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!IsRedirect(response.StatusCode) || response.Headers.Location is not { } location)
+                return response;
+
+            try
+            {
+                if (hop >= RemoteRedirectPolicy.MaxRedirects)
+                {
+                    throw new ReferenceResolutionException(
+                        $"Remote reference \"{url}\" redirected more than " +
+                        $"{RemoteRedirectPolicy.MaxRedirects} times and is rejected.");
+                }
+
+                var destination = location.IsAbsoluteUri ? location : new Uri(uri, location);
+                await RemoteRedirectPolicy.EnsureAllowedAsync(uri, destination, cancellationToken).ConfigureAwait(false);
+                uri = destination;
+            }
+            finally
+            {
+                response.Dispose();
+            }
+        }
+    }
+
+    private const int PermanentRedirect = 308;
+
+    private static bool IsRedirect(HttpStatusCode statusCode) =>
+        statusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
+            or HttpStatusCode.TemporaryRedirect || (int)statusCode == PermanentRedirect;
 
     private static ReferenceResolutionException TooLarge(string url, long maxBytes) =>
         new($"Remote reference \"{url}\" is larger than the supported limit of {maxBytes} bytes and is rejected.");
@@ -102,6 +144,10 @@ internal static class RemoteDocumentDownloader
             new HttpClientHandler
             {
                 AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+
+                // Each redirect destination is chosen by the server, so it is checked before the next request
+                // instead of being followed inside the handler
+                AllowAutoRedirect = false,
 
                 // The client is shared by every download in the process, so a cookie set by one server
                 // must not reach a later, unrelated download
