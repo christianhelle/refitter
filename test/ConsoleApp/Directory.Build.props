@@ -28,9 +28,9 @@
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="System.ComponentModel.Annotations" Version="5.0.0" />
-        <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" />
-        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
-        <PackageReference Include="Microsoft.Extensions.Http.Polly" Version="11.0.0" />
+        <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+        <PackageReference Include="Microsoft.Extensions.Http.Polly" Version="11.0.1" />
         <!-- Refit 17 dropped net8.0, net9.0 and net462 -->
         <PackageReference Include="Refit" Version="16.4.0" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0' Or '$(TargetFramework)' == 'net462'" />
         <PackageReference Include="Refit.HttpClientFactory" Version="16.4.0" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0' Or '$(TargetFramework)' == 'net462'" />
