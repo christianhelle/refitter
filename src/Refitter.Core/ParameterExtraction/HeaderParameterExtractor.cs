@@ -5,6 +5,26 @@ namespace Refitter.Core;
 
 internal static class HeaderParameterExtractor
 {
+    /// <summary>
+    /// Headers that choose the request target or frame the message. A parameter for one of them would let the
+    /// OpenAPI document (through its default) decide where an authenticated request is sent, for example the
+    /// virtual host selected by <c>Host</c>, or produce malformed framing. See GHSA-79v9-8fxw-f76q and
+    /// GHSA-p8rx-gj49-4f86.
+    /// </summary>
+    private static readonly HashSet<string> RestrictedHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Host",
+        "Content-Length",
+        "Transfer-Encoding",
+        "Connection",
+        "Expect",
+        "Upgrade",
+        "TE",
+        "Trailer",
+        "Keep-Alive",
+        "Proxy-Connection",
+    };
+
     public static IEnumerable<MethodParameter> Extract(
         CSharpOperationModel operationModel,
         OpenApiOperation operation,
@@ -35,6 +55,7 @@ internal static class HeaderParameterExtractor
 
         return operationModel.Parameters
             .Where(p => p.Kind == OpenApiParameterKind.Header && p.IsHeader)
+            .Where(p => !RestrictedHeaders.Contains(p.Name))
             .Where(p => !anyIgnoredHeaders || !ignoredHeaders.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
             .Select(p =>
             {
