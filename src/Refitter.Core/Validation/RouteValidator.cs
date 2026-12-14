@@ -15,6 +15,11 @@ namespace Refitter.Core.Validation;
 /// </summary>
 internal static class RouteValidator
 {
+    private static readonly Regex LeadingCatchAllPattern = new(
+        @"^\/\{\s*\*\*?",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
     private static readonly Regex PlaceholderPattern = new(
         @"\{([^{}]*)\}",
         RegexOptions.CultureInvariant,
@@ -39,6 +44,22 @@ internal static class RouteValidator
         !string.IsNullOrEmpty(route)
         && route![0] == '/'
         && (route.Length == 1 || (route[1] != '/' && route[1] != '\\'));
+
+    /// <summary>
+    /// Rejects a route whose first segment is a catch-all parameter. Refit keeps the slashes of a catch-all
+    /// value, so a caller value such as <c>/127.0.0.1/capture</c> makes the route start with two slashes and
+    /// the request, with its Authorization header, is resolved against another host. See GHSA-cm5p-864m-x4vp.
+    /// </summary>
+    internal static void EnsureNoLeadingCatchAll(string? route)
+    {
+        if (route is null || !LeadingCatchAllPattern.IsMatch(route))
+            return;
+
+        throw new InvalidOperationException(
+            $"OpenAPI path '{route}' is rejected: a catch-all parameter in the first path segment keeps the " +
+            "slashes of its value, so a value starting with '/' would be resolved as a different host. " +
+            "Move the catch-all parameter after a literal path segment.");
+    }
 
     internal static void EnsureRelativeRoute(string? route)
     {
