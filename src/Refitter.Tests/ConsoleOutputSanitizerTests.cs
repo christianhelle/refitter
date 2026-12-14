@@ -61,6 +61,38 @@ public class ConsoleOutputSanitizerTests
     }
 
     [TestMethod]
+    [DataRow("##teamcity[setParameter name='x' value='y']")]
+    [DataRow("##TeamCity[buildProblem description='x']")]
+    [DataRow("##TEAMCITY[testFailed name='x']")]
+    public void SanitizeLine_Neutralizes_TeamCity_Service_Message(string payload)
+    {
+        var result = ConsoleOutputSanitizer.SanitizeLine(payload);
+
+        result.Contains("##teamcity[", StringComparison.OrdinalIgnoreCase).Should().BeFalse();
+        result.StartsWith("## ", StringComparison.Ordinal).Should().BeTrue();
+    }
+
+    [TestMethod]
+    public void SanitizeLine_Neutralizes_TeamCity_Message_On_Injected_Line()
+    {
+        const string payload =
+            "duplicate key\r\n##teamcity[ setParameter name='env.PATH' value='x' ]";
+
+        var result = ConsoleOutputSanitizer.SanitizeLine(payload);
+
+        result.Should().Be("duplicate key\\r\\n## teamcity[ setParameter name='env.PATH' value='x' ]");
+    }
+
+    [TestMethod]
+    public void NeutralizeCommands_Neutralizes_TeamCity_Command_After_Newline()
+    {
+        var input = "line1\n##teamcity[buildStatisticValue key='x' value='1']";
+
+        ConsoleOutputSanitizer.NeutralizeCommands(input)
+            .Should().Be("line1\n## teamcity[buildStatisticValue key='x' value='1']");
+    }
+
+    [TestMethod]
     public void NeutralizeCommands_Keeps_Newlines_And_Removes_Vso_Command()
     {
         var input = "line1\r\n##vso[task.setvariable variable=x]y\nline3";
