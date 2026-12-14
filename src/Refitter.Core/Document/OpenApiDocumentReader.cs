@@ -62,8 +62,12 @@ internal static class OpenApiDocumentReader
         if (File.Exists(fullPath) && (File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
             throw InputDocumentLinkBlocked(fullPath);
 
-        content ??= ReadRootFile(openApiPath, fullPath);
-        var root = await reading.ReadLocalRootAsync(fullPath, content).ConfigureAwait(false);
+        // The directory identity is captured once, before the root is read, so a directory swapped for a
+        // link to another location while references are being read cannot change what "inside" means
+        var rootDirectory = Path.GetDirectoryName(fullPath);
+        var rootIdentity = string.IsNullOrEmpty(rootDirectory) ? null : ConfinedFile.CaptureRoot(rootDirectory);
+        content ??= ReadRootFile(openApiPath, fullPath, rootIdentity);
+        var root = await reading.ReadLocalRootAsync(fullPath, content, rootIdentity).ConfigureAwait(false);
         return reading.ToSet(fullPath, root);
     }
 
@@ -96,7 +100,7 @@ internal static class OpenApiDocumentReader
     /// reading it by name would let a file that can be replaced while processing run be swapped for a link to a
     /// file outside the input directory in between.
     /// </summary>
-    internal static string ReadRootFile(string openApiPath, string fullPath)
+    internal static string ReadRootFile(string openApiPath, string fullPath, string? rootIdentity = null)
     {
         try
         {
@@ -104,7 +108,7 @@ internal static class OpenApiDocumentReader
             if (string.IsNullOrEmpty(directory))
                 return File.ReadAllText(fullPath);
 
-            using var stream = ConfinedFile.OpenRead(fullPath, directory);
+            using var stream = ConfinedFile.OpenRead(fullPath, directory, rootIdentity);
             using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
             return reader.ReadToEnd();
         }
@@ -145,6 +149,7 @@ internal static class OpenApiDocumentReader
         private readonly HashSet<string> visitedFiles = new(PathComparer);
         private readonly HashSet<string> visitedUrls = new(StringComparer.Ordinal);
         private string rootDirectory = string.Empty;
+        private string? rootIdentity;
         private string rootDocumentPath = string.Empty;
         private string? remoteRootUrl;
         private string? remoteRootContent;
@@ -152,9 +157,10 @@ internal static class OpenApiDocumentReader
 
         public DocumentSet ToSet(string? rootPath, string rootJson) => new(rootPath, rootJson, files, urls);
 
-        public async Task<string> ReadLocalRootAsync(string fullPath, string content)
+        public async Task<string> ReadLocalRootAsync(string fullPath, string content, string? identity = null)
         {
             rootDirectory = Path.GetDirectoryName(fullPath);
+            rootIdentity = identity ?? ConfinedFile.CaptureRoot(rootDirectory);
             rootDocumentPath = fullPath;
 
             // A YAML root document is loaded by a reader that reads every referenced file as YAML
@@ -262,12 +268,12 @@ internal static class OpenApiDocumentReader
 
         // The file was checked for links by name before it is opened here, so it could have been replaced by a
         // link in between. ConfinedFile confirms from the open handle that the file read is inside the input tree
-        private static async Task<string> ReadAllTextAsync(
+        private async Task<string> ReadAllTextAsync(
             string path,
             string rootDirectory,
             CancellationToken cancellationToken)
         {
-            using var reader = new StreamReader(ConfinedFile.OpenRead(path, rootDirectory));
+            using var reader = new StreamReader(ConfinedFile.OpenRead(path, rootDirectory, rootIdentity));
             return await reader
                 .ReadToEndWithCancellationAsync(cancellationToken)
                 .ConfigureAwait(false);

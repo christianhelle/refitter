@@ -80,6 +80,43 @@ public class ConfinedFileTests
     }
 
     [TestMethod]
+    public void OpenRead_Rejects_File_When_Root_Was_Replaced_After_Its_Identity_Was_Captured()
+    {
+        var (root, outside) = CreateDirectories();
+        File.WriteAllText(Path.Combine(root, "payload.json"), InTreeMarker);
+        File.WriteAllText(Path.Combine(outside, "payload.json"), OutsideMarker);
+
+        var identity = ConfinedFile.CaptureRoot(root);
+        identity.Should().NotBeNull();
+
+        // The bundle directory is exchanged for a link to another location after reading began
+        Directory.Delete(root, recursive: true);
+        CreateLink(() => Directory.CreateSymbolicLink(root, outside));
+
+        var act = () => ConfinedFile.OpenRead(Path.Combine(root, "payload.json"), root, identity);
+
+        act.Should().Throw<ReferenceResolutionException>().WithMessage("*outside the input document's directory*");
+    }
+
+    [TestMethod]
+    public void OpenRead_Accepts_File_Under_Captured_Identity_Reached_Through_A_Link()
+    {
+        // A root that is itself reached through a link is the user's own choice, and its captured identity is
+        // the real directory, so ordinary reads keep working
+        var (root, outside) = CreateDirectories();
+        var file = Path.Combine(root, "payload.json");
+        File.WriteAllText(file, InTreeMarker);
+        var linkedRoot = Path.Combine(outside, "linked-root");
+        CreateLink(() => Directory.CreateSymbolicLink(linkedRoot, root));
+
+        var identity = ConfinedFile.CaptureRoot(linkedRoot);
+
+        using var reader = new StreamReader(ConfinedFile.OpenRead(Path.Combine(linkedRoot, "payload.json"), linkedRoot, identity));
+
+        reader.ReadToEnd().Should().Be(InTreeMarker);
+    }
+
+    [TestMethod]
     public void OpenRead_Rejects_Root_Whose_Name_Is_Not_Valid_Utf8()
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
