@@ -12,6 +12,7 @@ internal static class ConsoleOutputSanitizer
     private const char LineSeparator = (char)0x2028;
     private const char ParagraphSeparator = (char)0x2029;
     private const string VsoToken = "vso[";
+    private const string TeamCityToken = "teamcity[";
 
     /// <summary>
     /// Returns a single-line, inert version of <paramref name="text"/>. CR and LF, other control
@@ -52,9 +53,9 @@ internal static class ConsoleOutputSanitizer
 
     /// <summary>
     /// Makes logging commands inert in multi-line text while keeping its line breaks unchanged.
-    /// Inserts a space after <c>##</c> when followed by <c>[</c> or <c>vso[</c> (case-insensitive),
-    /// and splits a leading <c>::</c> at the start of a line. Returns the same instance when
-    /// nothing needs changing.
+    /// Inserts a space after <c>##</c> when followed by <c>[</c>, <c>vso[</c> or <c>teamcity[</c>
+    /// (case-insensitive), and splits a leading <c>::</c> at the start of a line. Returns the same instance
+    /// when nothing needs changing.
     /// </summary>
     /// <param name="text">The text to neutralize.</param>
     /// <returns>Text that no CI system treats as a logging command.</returns>
@@ -110,8 +111,13 @@ internal static class ConsoleOutputSanitizer
         if (text[index] == '[')
             return true;
 
-        return index + VsoToken.Length <= text.Length &&
-               string.Compare(text, index, VsoToken, 0, VsoToken.Length, StringComparison.OrdinalIgnoreCase) == 0;
+        return StartsWith(text, index, VsoToken) || StartsWith(text, index, TeamCityToken);
+    }
+
+    private static bool StartsWith(string text, int index, string token)
+    {
+        return index + token.Length <= text.Length &&
+               string.Compare(text, index, token, 0, token.Length, StringComparison.OrdinalIgnoreCase) == 0;
     }
 
     private static string EscapeUnicode(char c) => "\\u" + ((int)c).ToString("x4");
