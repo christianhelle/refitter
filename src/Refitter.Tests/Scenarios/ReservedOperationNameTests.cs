@@ -70,10 +70,56 @@ public class ReservedOperationNameTests
         generatedCode.Should().NotContain("GetUserOperation(");
     }
 
-    private static async Task<string> GenerateCode()
+    [TestMethod]
+    public async Task Renames_An_Operation_Whose_Template_Escapes_The_Name()
     {
-        var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(OpenApiSpec);
+        var generatedCode = await GenerateCode(settings => settings.OperationNameTemplate = "@{operationName}");
+
+        generatedCode.Should().NotContain("@GetType(");
+        generatedCode.Should().Contain("GetTypeOperation(");
+    }
+
+    [TestMethod]
+    public async Task Renamed_Operation_Does_Not_Collide_With_An_Existing_Operation_Name()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: Reserved, version: v1 }
+            paths:
+              /a:
+                get:
+                  operationId: GetType
+                  parameters:
+                    - { name: search, in: query, required: false, schema: { type: string } }
+                  responses: { '200': { description: ok } }
+              /b:
+                get:
+                  operationId: GetTypeOperation
+                  responses: { '200': { description: ok } }
+            """;
+
+        var generatedCode = await GenerateCode(
+            settings =>
+            {
+                settings.OptionalParameters = true;
+                settings.ApizrSettings = new ApizrSettings();
+            },
+            spec);
+
+        // Both operations are emitted, and the renamed one has its own name instead of reusing the existing
+        // one (which the optional overload would also fold onto, giving a duplicate signature)
+        generatedCode.Should().Contain("Task GetTypeOperation2([RequestOptions] IApizrRequestOptions options);");
+        generatedCode.Should().Contain("Task GetTypeOperation([RequestOptions] IApizrRequestOptions options);");
+        generatedCode.Split("Task GetTypeOperation([RequestOptions] IApizrRequestOptions options);").Length.Should().Be(2);
+    }
+
+    private static async Task<string> GenerateCode(
+        Action<RefitGeneratorSettings>? configure = null,
+        string spec = OpenApiSpec)
+    {
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(spec);
         var settings = new RefitGeneratorSettings { OpenApiPath = swaggerFile };
+        configure?.Invoke(settings);
 
         var sut = await RefitGenerator.CreateAsync(settings);
         return sut.Generate();
