@@ -25,21 +25,6 @@ internal static class RouteValidator
         RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 
-    /// <summary>
-    /// Types that Refit cannot format as an empty string. Nullable and reference types are not listed,
-    /// so they are treated as possibly empty.
-    /// </summary>
-    private static readonly HashSet<string> NonEmptyTypes = new(StringComparer.Ordinal)
-    {
-        "int", "long", "short", "byte", "sbyte", "uint", "ulong", "ushort", "float", "double", "decimal", "bool",
-        "Guid", "System.Guid",
-        "DateTime", "System.DateTime",
-        "DateTimeOffset", "System.DateTimeOffset",
-        "TimeSpan", "System.TimeSpan",
-        "DateOnly", "System.DateOnly",
-        "TimeOnly", "System.TimeOnly",
-    };
-
     internal static bool IsRelativeRoute(string? route) =>
         !string.IsNullOrEmpty(route)
         && route![0] == '/'
@@ -73,10 +58,9 @@ internal static class RouteValidator
 
     /// <summary>
     /// Rejects a route that would not be relative if its path parameters were substituted with empty values
-    /// where that is possible. A placeholder bound to a non-nullable value type, <c>Guid</c> or a date/time type
-    /// is replaced with a non-empty stand-in, since such a value cannot format as an empty string. Every other
-    /// placeholder, including unmatched ones, is replaced with an empty string.
-    /// See GHSA-5fp8-rj9f-m86r.
+    /// where that is possible. A placeholder bound to a parameter whose schema cannot format as an empty
+    /// value is replaced with a non-empty stand-in. Every other placeholder, including unmatched ones, is
+    /// replaced with an empty string. See GHSA-5fp8-rj9f-m86r and GHSA-qhrj-pxp3-w9gv.
     /// </summary>
     internal static void EnsureRelativeAfterEmptySubstitution(string route, IReadOnlyList<MethodParameter> parameters)
     {
@@ -100,6 +84,6 @@ internal static class RouteValidator
         MethodParameter? parameter = parameters.FirstOrDefault(
             candidate => string.Equals(candidate.BoundName, placeholder, StringComparison.Ordinal));
 
-        return parameter is not null && NonEmptyTypes.Contains(parameter.Type);
+        return parameter is not null && !parameter.CanBeEmpty;
     }
 }
