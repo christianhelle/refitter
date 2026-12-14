@@ -42,21 +42,29 @@ internal static class HeaderParameterExtractor
         return headerParameters;
     }
 
+    /// <summary>
+    /// Whether an OpenAPI header parameter named <paramref name="name"/> becomes a generated parameter. The
+    /// method signature used to tell overloads apart must use the same answer, so a header that is not
+    /// generated cannot make two otherwise identical operations look different.
+    /// </summary>
+    internal static bool IsGeneratedHeaderParameter(string name, RefitGeneratorSettings settings)
+    {
+        if (!settings.GenerateOperationHeaders || RestrictedHeaders.Contains(name))
+            return false;
+
+        return !settings.IgnoredOperationHeaders
+            .Select(header => header?.Trim())
+            .Any(header => !string.IsNullOrEmpty(header) &&
+                           string.Equals(header, name, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static List<MethodParameter> GetOperationHeaderParameters(
         CSharpOperationModel operationModel,
         RefitGeneratorSettings settings)
     {
-        var ignoredHeaders = settings.IgnoredOperationHeaders
-            .Select(h => h.Trim())
-            .Where(h => !string.IsNullOrEmpty(h))
-            .ToArray();
-
-        var anyIgnoredHeaders = ignoredHeaders.Any();
-
         return operationModel.Parameters
             .Where(p => p.Kind == OpenApiParameterKind.Header && p.IsHeader)
-            .Where(p => !RestrictedHeaders.Contains(p.Name))
-            .Where(p => !anyIgnoredHeaders || !ignoredHeaders.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
+            .Where(p => IsGeneratedHeaderParameter(p.Name, settings))
             .Select(p =>
             {
                 var variableName = ParameterNaming.GetVariableName(p);

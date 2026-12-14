@@ -406,7 +406,7 @@ internal class InterfaceGenerator
         return parameterTypes;
     }
 
-    private static string GetParameterSignature(
+    private string GetParameterSignature(
         OpenApiOperation operation,
         CSharpOperationModel operationModel)
     {
@@ -414,6 +414,8 @@ internal class InterfaceGenerator
 
         foreach (var p in operationModel.Parameters
             .Where(p => !p.IsBinaryBodyParameter)
+            // A header that is not generated must not make two operations look like different overloads
+            .Where(p => p.Kind != OpenApiParameterKind.Header || HeaderParameterExtractor.IsGeneratedHeaderParameter(p.Name, settings))
             .OrderBy(p => p.Kind switch
             {
                 OpenApiParameterKind.Path => 0,
