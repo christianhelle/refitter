@@ -25,7 +25,7 @@ internal static class UriCredentialRedactor
     // next parameter. The value ends at the next parameter, a fragment, whitespace, or a delimiter of the text
     // the URL is embedded in
     internal const string QueryPattern =
-        @"(?<separator>[?&])(?<name>[A-Za-z0-9_.\-\[\]~%]+)=(?<value>[^&#\s""'<>]*)";
+        @"(?<separator>[?&])(?<name>[A-Za-z0-9_.\-\[\]~%]+)=(?<value>[^&#\s""<>]*)";
 
     private static readonly Regex QueryCredentials =
         new(QueryPattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
@@ -79,7 +79,9 @@ internal static class UriCredentialRedactor
             if (!QueryCredentials.IsMatch(redacted))
                 return redacted;
 
-            var withoutQueryCredentials = QueryCredentials.Replace(redacted, RedactQueryValue);
+            var withoutQueryCredentials = QueryCredentials.Replace(
+                redacted,
+                match => IsWithinUrl(redacted, match.Index) ? RedactQueryValue(match) : match.Value);
             return string.Equals(withoutQueryCredentials, redacted, StringComparison.Ordinal)
                 ? redacted
                 : withoutQueryCredentials;
@@ -90,12 +92,43 @@ internal static class UriCredentialRedactor
         }
     }
 
+    // A query parameter is only redacted when the text before it is a URL, so prose such as
+    // "Example ?code=200" is left alone
+    private static bool IsWithinUrl(string text, int index)
+    {
+        var start = index;
+        while (start > 0 &&
+               !char.IsWhiteSpace(text[start - 1]) &&
+               text[start - 1] is not '"' and not '<' and not '>' and not '\'' and not '(' and not '[')
+        {
+            start--;
+        }
+
+        var candidate = text.Substring(start, index - start);
+        return candidate.IndexOf("://", StringComparison.Ordinal) >= 0 ||
+               candidate.IndexOf(@":\/\/", StringComparison.Ordinal) >= 0;
+    }
+
     private static string RedactQueryValue(Match match)
     {
         var name = match.Groups["name"].Value;
-        return IsCredentialName(name)
+        return IsCredentialName(Decode(name))
             ? match.Groups["separator"].Value + name + "=" + Placeholder
             : match.Value;
+    }
+
+    // "%74oken" and "token" name the same parameter, so the name is decoded for classification only and the
+    // original spelling is kept in the output
+    private static string Decode(string name)
+    {
+        try
+        {
+            return Uri.UnescapeDataString(name);
+        }
+        catch (UriFormatException)
+        {
+            return name;
+        }
     }
 
     internal static bool IsCredentialName(string name)
