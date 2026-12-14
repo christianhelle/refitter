@@ -84,7 +84,8 @@ internal static class RemoteDocumentDownloader
         CancellationToken cancellationToken)
     {
         var uri = new Uri(url, UriKind.Absolute);
-        for (var hop = 0; ; hop++)
+        var redirects = 0;
+        while (true)
         {
             var response = await SharedClient.Value
                 .GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
@@ -95,7 +96,7 @@ internal static class RemoteDocumentDownloader
 
             try
             {
-                if (hop >= RemoteRedirectPolicy.MaxRedirects)
+                if (redirects++ >= RemoteRedirectPolicy.MaxRedirects)
                 {
                     throw new ReferenceResolutionException(
                         $"Remote reference \"{url}\" redirected more than " +
