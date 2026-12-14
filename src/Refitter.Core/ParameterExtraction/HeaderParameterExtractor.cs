@@ -5,6 +5,26 @@ namespace Refitter.Core;
 
 internal static class HeaderParameterExtractor
 {
+    /// <summary>
+    /// Headers that choose the request target or frame the message. A parameter for one of them would let the
+    /// OpenAPI document (through its default) decide where an authenticated request is sent, for example the
+    /// virtual host selected by <c>Host</c>, or produce malformed framing. See GHSA-79v9-8fxw-f76q and
+    /// GHSA-p8rx-gj49-4f86.
+    /// </summary>
+    private static readonly HashSet<string> RestrictedHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Host",
+        "Content-Length",
+        "Transfer-Encoding",
+        "Connection",
+        "Expect",
+        "Upgrade",
+        "TE",
+        "Trailer",
+        "Keep-Alive",
+        "Proxy-Connection",
+    };
+
     public static IEnumerable<MethodParameter> Extract(
         CSharpOperationModel operationModel,
         OpenApiOperation operation,
@@ -22,20 +42,29 @@ internal static class HeaderParameterExtractor
         return headerParameters;
     }
 
+    /// <summary>
+    /// Whether an OpenAPI header parameter named <paramref name="name"/> becomes a generated parameter. The
+    /// method signature used to tell overloads apart must use the same answer, so a header that is not
+    /// generated cannot make two otherwise identical operations look different.
+    /// </summary>
+    internal static bool IsGeneratedHeaderParameter(string name, RefitGeneratorSettings settings)
+    {
+        if (!settings.GenerateOperationHeaders || RestrictedHeaders.Contains(name))
+            return false;
+
+        return !settings.IgnoredOperationHeaders
+            .Select(header => header?.Trim())
+            .Any(header => !string.IsNullOrEmpty(header) &&
+                           string.Equals(header, name, StringComparison.OrdinalIgnoreCase));
+    }
+
     private static List<MethodParameter> GetOperationHeaderParameters(
         CSharpOperationModel operationModel,
         RefitGeneratorSettings settings)
     {
-        var ignoredHeaders = settings.IgnoredOperationHeaders
-            .Select(h => h.Trim())
-            .Where(h => !string.IsNullOrEmpty(h))
-            .ToArray();
-
-        var anyIgnoredHeaders = ignoredHeaders.Any();
-
         return operationModel.Parameters
             .Where(p => p.Kind == OpenApiParameterKind.Header && p.IsHeader)
-            .Where(p => !anyIgnoredHeaders || !ignoredHeaders.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
+            .Where(p => IsGeneratedHeaderParameter(p.Name, settings))
             .Select(p =>
             {
                 var variableName = ParameterNaming.GetVariableName(p);
