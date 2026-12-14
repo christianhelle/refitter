@@ -286,6 +286,7 @@ internal class InterfaceGenerator
     private void ValidateRoute(ParameterList parameterList)
     {
         RouteValidator.EnsureRelativeRoute(parameterList.Path);
+        RouteValidator.EnsureNoLeadingCatchAll(parameterList.Path);
         if (!settings.AllowEmptyLeadingRouteParameters)
         {
             RouteValidator.EnsureRelativeAfterEmptySubstitution(parameterList.Path, parameterList.Parameters);
