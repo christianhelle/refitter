@@ -371,7 +371,7 @@ internal sealed class RefitterSourceGenerator : IIncrementalGenerator
                 return CreateFailedResult(file.Path, diagnostics);
             }
 
-            diagnostics.Add(CreateFileContentsDiagnostic(json));
+            diagnostics.Add(CreateFileContentsDiagnostic(file.Path));
 
             var settings = TryLoadSettingsFile(json, file.Path, diagnostics);
             if (settings is null)
@@ -497,11 +497,11 @@ internal sealed class RefitterSourceGenerator : IIncrementalGenerator
             $"Found .refitter File: {path}",
             DiagnosticSeverity.Info);
 
-    private static GeneratedDiagnostic CreateFileContentsDiagnostic(string json) =>
+    private static GeneratedDiagnostic CreateFileContentsDiagnostic(string path) =>
         new(
             "REFITTER005",
-            "Refitter File Contents",
-            UriCredentialRedactor.Redact(json),
+            "Refitter Settings File",
+            $"Using .refitter settings file: {path}",
             DiagnosticSeverity.Info);
 
     private static GeneratedDiagnostic CreateIsoDateFormatOverrideDiagnostic() =>
