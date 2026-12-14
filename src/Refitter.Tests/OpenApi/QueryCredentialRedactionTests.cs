@@ -91,6 +91,47 @@ public class QueryCredentialRedactionTests
     }
 
     [TestMethod]
+    public void Redacts_A_Credential_Value_Containing_An_Apostrophe()
+    {
+        var text = "https://example.com/openapi.json?token=prefix'" + Canary;
+
+        var redacted = UriCredentialRedactor.Redact(text);
+
+        redacted.Should().NotContain(Canary);
+        redacted.Should().Contain("token=***");
+    }
+
+    [TestMethod]
+    public void Redacts_A_Percent_Encoded_Credential_Name()
+    {
+        var text = "https://example.com/openapi.json?%74oken=" + Canary;
+
+        var redacted = UriCredentialRedactor.Redact(text);
+
+        redacted.Should().NotContain(Canary);
+        redacted.Should().Contain("%74oken=***");
+    }
+
+    [TestMethod]
+    public void Leaves_Query_Text_Outside_A_Url_Alone()
+    {
+        var text = "Generated from https://example.com/openapi.json\nExample ?code=200";
+
+        UriCredentialRedactor.Redact(text).Should().BeSameAs(text);
+    }
+
+    [TestMethod]
+    public void Redacts_A_Json_Escaped_Url_Query()
+    {
+        var text = "{\"openApiPath\":\"http:\\/\\/example.com\\/openapi?token=" + Canary + "\"}";
+
+        var redacted = UriCredentialRedactor.Redact(text);
+
+        redacted.Should().NotContain(Canary);
+        redacted.Should().Contain("token=***");
+    }
+
+    [TestMethod]
     public async Task Blocked_Reference_Error_Does_Not_Contain_Root_Query_Credentials()
     {
         await using var server = new LocalHttpServer(Spec);
