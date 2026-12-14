@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Refitter.Core;
+using Refitter.Tests.Build;
 using Refitter.Tests.TestUtilities;
 
 namespace Refitter.Tests.Scenarios;
@@ -77,9 +78,57 @@ public class RestrictedHeaderParameterTests
         generatedCode.Should().Contain("[Header(\"X-Request-Id\")]");
     }
 
-    private static async Task<string> GenerateCode(Action<RefitGeneratorSettings>? configure = null)
+    [TestMethod]
+    public async Task Keeps_Distinct_Method_Names_When_Operations_Differ_Only_By_A_Restricted_Header()
     {
-        var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(OpenApiSpec);
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: Overloads, version: v1 }
+            paths:
+              /a:
+                get:
+                  operationId: Get-Probe
+                  parameters:
+                    - { name: Host, in: header, required: true, schema: { type: string } }
+                  responses: { '200': { description: ok } }
+              /b:
+                get:
+                  operationId: GetProbe
+                  responses: { '200': { description: ok } }
+            """;
+
+        var generatedCode = await GenerateCode(
+            spec,
+            settings => settings.OperationNameGenerator = OperationNameGeneratorTypes.SingleClientFromOperationId);
+
+        generatedCode.Should().Contain("GetProbe2(");
+        BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task Can_Build_Generated_Code()
+    {
+        var generatedCode = await GenerateCode();
+
+        BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task Can_Build_Generated_Code_With_Optional_Parameters()
+    {
+        var generatedCode = await GenerateCode(settings => settings.OptionalParameters = true);
+
+        BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
+    }
+
+    private static async Task<string> GenerateCode(Action<RefitGeneratorSettings>? configure = null) =>
+        await GenerateCode(OpenApiSpec, configure);
+
+    private static async Task<string> GenerateCode(string spec, Action<RefitGeneratorSettings>? configure = null)
+    {
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(spec);
         var settings = new RefitGeneratorSettings { OpenApiPath = swaggerFile };
         configure?.Invoke(settings);
 
