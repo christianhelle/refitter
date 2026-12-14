@@ -313,7 +313,8 @@ internal class InterfaceGenerator
         // The full attribute name, so the suffix pass cannot match it against a contract named QueryMethod
         var verb = IsQuery(op.Verb) ? queryMethodAttributeTypeName : GetVerbAttributeName(op.Verb)!;
         var baseOperationName = GetBaseOperationName(op);
-        var rawMethodName = partitioning.GetMethodName(op, interfaceName, baseOperationName);
+        var rawMethodName = ReservedMemberNames.Avoid(
+            partitioning.GetMethodName(op, interfaceName, baseOperationName));
 
         var operationModel = generator.CreateOperationModel(operation);
         operationModel.Path = op.Path;
