@@ -43,13 +43,9 @@ internal static class RemoteRedirectPolicy
             throw Blocked(destination, "the address is a loopback or private-network destination");
         }
 
-        foreach (var address in await ResolveAsync(destination, cancellationToken).ConfigureAwait(false))
-        {
-            if (IsRestricted(address))
-            {
-                throw Blocked(destination, "the address resolves to a loopback or private-network destination");
-            }
-        }
+        var addresses = await ResolveAsync(destination, cancellationToken).ConfigureAwait(false);
+        if (addresses.Any(IsRestricted))
+            throw Blocked(destination, "the address resolves to a loopback or private-network destination");
     }
 
     internal static bool IsSameOrigin(Uri left, Uri right) =>
@@ -73,7 +69,18 @@ internal static class RemoteRedirectPolicy
 
         try
         {
-            return await Dns.GetHostAddressesAsync(uri.DnsSafeHost).ConfigureAwait(false);
+            // netstandard2.0 has no cancellable DNS lookup, so the wait is raced against the caller's token
+            // instead of abandoning a lookup that cannot be stopped
+            var lookup = Dns.GetHostAddressesAsync(uri.DnsSafeHost);
+            var completed = await Task.WhenAny(
+                    lookup,
+                    Task.Delay(Timeout.Infinite, cancellationToken))
+                .ConfigureAwait(false);
+
+            if (completed != lookup)
+                cancellationToken.ThrowIfCancellationRequested();
+
+            return await lookup.ConfigureAwait(false);
         }
         catch (SocketException)
         {
@@ -119,7 +126,7 @@ internal static class RemoteRedirectPolicy
             192 when bytes[1] == 0 && bytes[2] == 0 => true,   // 192.0.0.0/24 IETF protocol assignments
             192 when bytes[1] == 168 => true,             // 192.168.0.0/16 private
             198 when bytes[1] is 18 or 19 => true,        // 198.18.0.0/15 benchmarking
-            224 => true,                                  // 224.0.0.0/4 multicast
+            >= 224 and < 240 => true,                     // 224.0.0.0/4 multicast
             >= 240 => true,                               // 240.0.0.0/4 reserved, including broadcast
             _ => IsDocumentation(address)
         };

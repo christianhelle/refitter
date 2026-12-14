@@ -18,6 +18,8 @@ public class RemoteRedirectPolicyTests
     [DataRow("100.64.0.1")]
     [DataRow("0.0.0.0")]
     [DataRow("224.0.0.1")]
+    [DataRow("225.1.2.3")]
+    [DataRow("239.255.255.255")]
     [DataRow("255.255.255.255")]
     [DataRow("::1")]
     [DataRow("fe80::1")]
