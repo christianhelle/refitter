@@ -218,6 +218,7 @@ internal class InterfaceGenerator
         code.AppendLine($"{Separator}{{");
 
         var knownMethodIdentifiers = new Dictionary<string, HashSet<string>>();
+        var reservedMethodNames = GetReservedMethodNames(operations, interfaceName, partitioning);
 
         foreach (var op in operations)
         {
@@ -228,6 +229,7 @@ internal class InterfaceGenerator
                 knownMethodIdentifiers,
                 knownInterfaceIdentifiers,
                 queryMethodAttributeTypeName,
+                reservedMethodNames,
                 code))
             {
                 dynamicQuerystringParametersCodeBuilder.AppendLine(parameterType.Content);
@@ -262,6 +264,7 @@ internal class InterfaceGenerator
         code.AppendLine($"{Separator}{{");
 
         var knownMethodIdentifiers = new Dictionary<string, HashSet<string>>();
+        var reservedMethodNames = GetReservedMethodNames(operations, interfaceName, partitioning);
 
         foreach (var op in operations)
         {
@@ -272,6 +275,7 @@ internal class InterfaceGenerator
                 knownMethodIdentifiers,
                 knownInterfaceIdentifiers,
                 queryMethodAttributeTypeName,
+                reservedMethodNames,
                 code))
             {
                 yield return parameterType;
@@ -300,6 +304,7 @@ internal class InterfaceGenerator
         Dictionary<string, HashSet<string>> knownMethodIdentifiers,
         HashSet<string> knownTypeIdentifiers,
         string queryMethodAttributeTypeName,
+        HashSet<string> reservedMethodNames,
         StringBuilder code)
     {
         var operation = op.Operation;
@@ -314,7 +319,9 @@ internal class InterfaceGenerator
         var verb = IsQuery(op.Verb) ? queryMethodAttributeTypeName : GetVerbAttributeName(op.Verb)!;
         var baseOperationName = GetBaseOperationName(op);
         var rawMethodName = ReservedMemberNames.Avoid(
-            partitioning.GetMethodName(op, interfaceName, baseOperationName));
+            partitioning.GetMethodName(op, interfaceName, baseOperationName),
+            reservedMethodNames);
+        reservedMethodNames.Add(rawMethodName);
 
         var operationModel = generator.CreateOperationModel(operation);
         operationModel.Path = op.Path;
@@ -436,6 +443,15 @@ internal class InterfaceGenerator
 
         return string.Join("|", parts);
     }
+
+    // Every name the interface's operations can take, so a renamed operation cannot collide with one of them
+    private HashSet<string> GetReservedMethodNames(
+        List<OpenApiOperationInfo> operations,
+        string interfaceName,
+        IInterfacePartitioning partitioning) =>
+        new(
+            operations.Select(op => partitioning.GetMethodName(op, interfaceName, GetBaseOperationName(op))),
+            StringComparer.Ordinal);
 
     private string GetBaseOperationName(OpenApiOperationInfo op)
     {
