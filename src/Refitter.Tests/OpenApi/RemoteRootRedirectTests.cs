@@ -88,6 +88,11 @@ public class RemoteRootRedirectTests
             catch (ObjectDisposedException)
             {
             }
+            catch (InvalidOperationException)
+            {
+                // Stop() can race with the accept call and is then reported as "Not listening" rather than
+                // as a socket or disposal error, depending on when the kernel call is entered
+            }
         }
     }
 
@@ -140,6 +145,11 @@ public class RemoteRootRedirectTests
             catch (ObjectDisposedException)
             {
             }
+            catch (InvalidOperationException)
+            {
+                // Stop() can race with the accept call and is then reported as "Not listening" rather than
+                // as a socket or disposal error, depending on when the kernel call is entered
+            }
         }
     }
 
@@ -184,6 +194,11 @@ public class RemoteRootRedirectTests
             }
             catch (ObjectDisposedException)
             {
+            }
+            catch (InvalidOperationException)
+            {
+                // Stop() can race with the accept call and is then reported as "Not listening" rather than
+                // as a socket or disposal error, depending on when the kernel call is entered
             }
         }
     }
