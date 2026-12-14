@@ -20,12 +20,12 @@ internal static class ConfinedFile
     /// </summary>
     /// <exception cref="ReferenceResolutionException">The opened file is outside the directory, or its location
     /// could not be determined.</exception>
-    public static FileStream OpenRead(string path, string rootDirectory)
+    public static FileStream OpenRead(string path, string rootDirectory, string? rootIdentity = null)
     {
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         try
         {
-            OpenedPath.Verify(path, stream.SafeFileHandle, rootDirectory);
+            OpenedPath.Verify(path, stream.SafeFileHandle, rootIdentity ?? CaptureRoot(rootDirectory));
             return stream;
         }
         catch
@@ -34,6 +34,14 @@ internal static class ConfinedFile
             throw;
         }
     }
+
+    /// <summary>
+    /// Captures the real path of an input directory so every later check compares against the directory that
+    /// was chosen when reading began. Resolving the root path again at check time would compare against
+    /// whichever directory occupies that name then, so a directory swapped for a link to another location
+    /// between the root read and a reference read would be accepted. See GHSA-jrxp-hj8v-5m39.
+    /// </summary>
+    public static string? CaptureRoot(string rootDirectory) => OpenedPath.OfDirectory(rootDirectory);
 
     /// <summary>
     /// Throws unless <paramref name="opened"/>, the real path of the opened file, lies inside
@@ -87,10 +95,10 @@ internal static class ConfinedFile
 
         public static bool IsSupported => IsWindows || IsLinux || IsMacOS;
 
-        public static void Verify(string path, SafeFileHandle handle, string rootDirectory)
+        public static void Verify(string path, SafeFileHandle handle, string? resolvedRoot)
         {
             if (IsSupported)
-                Check(path, OfFile(handle), OfDirectory(rootDirectory));
+                Check(path, OfFile(handle), resolvedRoot);
         }
 
         public static string? OfFile(SafeFileHandle handle)
