@@ -3,6 +3,9 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Identify the settings file instead of echoing its contents in REFITTER005 ([#1475](https://github.com/christianhelle/refitter/pull/1475)) ([@christianhelle](https://github.com/christianhelle/))
+- Redact credential-bearing query parameters from URLs ([#1474](https://github.com/christianhelle/refitter/pull/1474)) ([@christianhelle](https://github.com/christianhelle/))
+- Verify the opened root document instead of its path ([#1473](https://github.com/christianhelle/refitter/pull/1473)) ([@christianhelle](https://github.com/christianhelle/))
 - Bump System.Text.Json to patched versions ([#1476](https://github.com/christianhelle/refitter/pull/1476)) ([@christianhelle](https://github.com/christianhelle/))
 - Potential fix for code scanning alert no. 193: Workflow does not contain permissions ([#1469](https://github.com/christianhelle/refitter/pull/1469)) ([@christianhelle](https://github.com/christianhelle/))
 
