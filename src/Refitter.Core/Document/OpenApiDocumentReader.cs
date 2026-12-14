@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using YamlDotNet.Core;
@@ -90,11 +91,22 @@ internal static class OpenApiDocumentReader
         }
     }
 
-    private static string ReadRootFile(string openApiPath, string fullPath)
+    /// <summary>
+    /// Reads the root document through a handle that is verified after it is opened. Checking the path and then
+    /// reading it by name would let a file that can be replaced while processing run be swapped for a link to a
+    /// file outside the input directory in between.
+    /// </summary>
+    internal static string ReadRootFile(string openApiPath, string fullPath)
     {
         try
         {
-            return File.ReadAllText(fullPath);
+            var directory = Path.GetDirectoryName(fullPath);
+            if (string.IsNullOrEmpty(directory))
+                return File.ReadAllText(fullPath);
+
+            using var stream = ConfinedFile.OpenRead(fullPath, directory);
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return reader.ReadToEnd();
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
