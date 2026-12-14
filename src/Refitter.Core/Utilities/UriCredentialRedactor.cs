@@ -106,12 +106,8 @@ internal static class UriCredentialRedactor
         if (CredentialWords.Contains(name))
             return true;
 
-        foreach (var word in name.Split(NameSeparators, StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (CredentialWords.Contains(word))
-                return true;
-        }
-
-        return false;
+        return name
+            .Split(NameSeparators, StringSplitOptions.RemoveEmptyEntries)
+            .Any(CredentialWords.Contains);
     }
 }
