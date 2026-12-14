@@ -3,6 +3,12 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Judge route parameter emptiness from the schema ([#1486](https://github.com/christianhelle/refitter/pull/1486)) ([@christianhelle](https://github.com/christianhelle/))
+- Reject a catch-all parameter in the first route segment ([#1485](https://github.com/christianhelle/refitter/pull/1485)) ([@christianhelle](https://github.com/christianhelle/))
+- Pin the input directory identity for the whole document read ([#1484](https://github.com/christianhelle/refitter/pull/1484)) ([@christianhelle](https://github.com/christianhelle/))
+- Neutralize TeamCity service messages in console output ([#1483](https://github.com/christianhelle/refitter/pull/1483)) ([@christianhelle](https://github.com/christianhelle/))
+- Keep generated methods off System.Object and IDisposable member names ([#1482](https://github.com/christianhelle/refitter/pull/1482)) ([@christianhelle](https://github.com/christianhelle/))
+- Do not generate routing and framing header parameters ([#1481](https://github.com/christianhelle/refitter/pull/1481)) ([@christianhelle](https://github.com/christianhelle/))
 - Stop flaking on the redirect test server accept race ([#1487](https://github.com/christianhelle/refitter/pull/1487)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject remote root redirects to private network destinations ([#1472](https://github.com/christianhelle/refitter/pull/1472)) ([@christianhelle](https://github.com/christianhelle/))
 - Identify the settings file instead of echoing its contents in REFITTER005 ([#1475](https://github.com/christianhelle/refitter/pull/1475)) ([@christianhelle](https://github.com/christianhelle/))
