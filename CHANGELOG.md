@@ -3,6 +3,13 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Bump System.Text.Json to patched versions ([#1476](https://github.com/christianhelle/refitter/pull/1476)) ([@christianhelle](https://github.com/christianhelle/))
+- Potential fix for code scanning alert no. 193: Workflow does not contain permissions ([#1469](https://github.com/christianhelle/refitter/pull/1469)) ([@christianhelle](https://github.com/christianhelle/))
+
+
+## [2.4.5](https://github.com/christianhelle/refitter/releases/tag/2.4.5) (2026-12-03)
+
+### Merged Pull Requests
 - Bump actions/checkout from 4 to 7 ([#1467](https://github.com/christianhelle/refitter/pull/1467)) (@dependabot[bot])
 - docs: add rexpository as a contributor for security ([#1464](https://github.com/christianhelle/refitter/pull/1464)) (@allcontributors[bot])
 - docs: add garbleartistry as a contributor for security ([#1463](https://github.com/christianhelle/refitter/pull/1463)) (@allcontributors[bot])
