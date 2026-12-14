@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Stop flaking on the redirect test server accept race ([#1487](https://github.com/christianhelle/refitter/pull/1487)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject remote root redirects to private network destinations ([#1472](https://github.com/christianhelle/refitter/pull/1472)) ([@christianhelle](https://github.com/christianhelle/))
 - Identify the settings file instead of echoing its contents in REFITTER005 ([#1475](https://github.com/christianhelle/refitter/pull/1475)) ([@christianhelle](https://github.com/christianhelle/))
 - Redact credential-bearing query parameters from URLs ([#1474](https://github.com/christianhelle/refitter/pull/1474)) ([@christianhelle](https://github.com/christianhelle/))
