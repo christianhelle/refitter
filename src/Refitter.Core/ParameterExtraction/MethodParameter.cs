@@ -67,6 +67,15 @@ internal sealed record MethodParameter(string Type, string Name)
     /// </summary>
     public bool IsNullable => Type.EndsWith("?", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Whether a value of this parameter can be formatted as an empty string, which would make a leading path
+    /// parameter erase its segment. Routes are checked for that, so the answer comes from the parameter's
+    /// schema rather than its C# type name: an OpenAPI enum can be generated with the name of a non-empty
+    /// type such as <c>Guid</c> while its wire value is empty. Defaults to <c>true</c> because most parameters
+    /// are not part of a route.
+    /// </summary>
+    public bool CanBeEmpty { get; init; } = true;
+
     public static string Render(IEnumerable<MethodParameter> parameters) =>
         string.Join(", ", parameters.Select(parameter => parameter.Render()));
 
