@@ -101,53 +101,63 @@ public class RefitVersionTests
     }
 
     [TestMethod]
-    public void Warns_When_Refit_Generator_Does_Not_Run_For_Refit_17()
+    [DataRow(17)]
+    [DataRow(18)]
+    public void Warns_When_Refit_Generator_Does_Not_Run_For_Refit_17_Or_Newer(int majorVersion)
     {
         var settings = CreateSettings(generateJsonSerializerContext: true);
 
-        Apply(settings, 17, refitGeneratorRuns: false)
+        Apply(settings, majorVersion, refitGeneratorRuns: false)
             .Should()
             .Equal(RefitVersionWarning.RefitGeneratorNotRun);
     }
 
     [TestMethod]
-    public void Warns_When_Multipart_Form_Object_Is_Used_With_Refit_17()
+    [DataRow(17)]
+    [DataRow(18)]
+    public void Warns_When_Multipart_Form_Object_Is_Used_With_Refit_17_Or_Newer(int majorVersion)
     {
         var settings = CreateSettings(useMultipartFormObject: true, generateJsonSerializerContext: true);
 
-        Apply(settings, 17)
+        Apply(settings, majorVersion)
             .Should()
             .Equal(RefitVersionWarning.MultipartFormObject);
     }
 
     [TestMethod]
-    public void Warns_When_No_JsonSerializerContext_Is_Generated_For_Refit_17()
+    [DataRow(17)]
+    [DataRow(18)]
+    public void Warns_When_No_JsonSerializerContext_Is_Generated_For_Refit_17_Or_Newer(int majorVersion)
     {
         var settings = CreateSettings();
 
-        Apply(settings, 17)
+        Apply(settings, majorVersion)
             .Should()
             .Equal(RefitVersionWarning.NoJsonSerializerContext);
     }
 
     [TestMethod]
-    public void Warns_When_Contracts_Are_Not_Generated_For_Refit_17()
+    [DataRow(17)]
+    [DataRow(18)]
+    public void Warns_When_Contracts_Are_Not_Generated_For_Refit_17_Or_Newer(int majorVersion)
     {
         var settings = CreateSettings(generateJsonSerializerContext: true);
         settings.GenerateContracts = false;
 
-        Apply(settings, 17)
+        Apply(settings, majorVersion)
             .Should()
             .Equal(RefitVersionWarning.NoJsonSerializerContext);
     }
 
     [TestMethod]
-    public void Checks_Explicitly_Generated_Clients_When_Reflection_Based_Registration_Is_Referenced()
+    [DataRow(17)]
+    [DataRow(18)]
+    public void Checks_Explicitly_Generated_Clients_When_Reflection_Based_Registration_Is_Referenced(int majorVersion)
     {
         var settings = CreateSettings();
         settings.DependencyInjectionSettings!.UseGeneratedRefitClient = true;
 
-        Apply(settings, 17, reflectionRegistration: true, refitGeneratorRuns: false)
+        Apply(settings, majorVersion, reflectionRegistration: true, refitGeneratorRuns: false)
             .Should()
             .Equal(RefitVersionWarning.RefitGeneratorNotRun, RefitVersionWarning.NoJsonSerializerContext);
     }
