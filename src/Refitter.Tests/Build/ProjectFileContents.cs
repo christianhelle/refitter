@@ -131,14 +131,14 @@ public static class ProjectFileContents
     <NoWarn>NU1510;NU1903;CS1573;CS1591;SYSLIB1034</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include=""Refit.HttpClientFactory"" Version=""17.1.0"" />
-    <PackageReference Include=""System.Text.Json"" Version=""10.0.15"" />
+    <PackageReference Include=""Refit.HttpClientFactory"" Version=""18.2.1"" />
+    <PackageReference Include=""System.Text.Json"" Version=""10.0.16"" />
     <PackageReference Include=""System.ComponentModel.Annotations"" Version=""5.0.0"" />
     <PackageReference Include=""System.Runtime.Serialization.Primitives"" Version=""4.3.0"" />
-    <PackageReference Include=""Microsoft.Extensions.DependencyInjection"" Version=""10.0.15"" />
-    <PackageReference Include=""Microsoft.Extensions.Http.Polly"" Version=""10.0.15"" />
+    <PackageReference Include=""Microsoft.Extensions.DependencyInjection"" Version=""10.0.16"" />
+    <PackageReference Include=""Microsoft.Extensions.Http.Polly"" Version=""10.0.16"" />
     <PackageReference Include=""Microsoft.Extensions.Http.Resilience"" Version=""10.11.0"" />
-    <PackageReference Include=""Microsoft.Extensions.Options.ConfigurationExtensions"" Version=""10.0.15"" />
+    <PackageReference Include=""Microsoft.Extensions.Options.ConfigurationExtensions"" Version=""10.0.16"" />
     <PackageReference Include=""Polly.Contrib.WaitAndRetry"" Version=""1.1.1"" />
     <PackageReference Include=""System.Reactive"" Version=""7.0.0"" />
     <PackageReference Include=""Apizr.Integrations.FileTransfer.MediatR"" Version=""6.4.2"" />
@@ -161,14 +161,14 @@ public static class ProjectFileContents
     <NoWarn>NU1510;NU1903;CS1573;CS1591;SYSLIB1034</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include=""Refit.HttpClientFactory"" Version=""17.1.0"" />
-    <PackageReference Include=""System.Text.Json"" Version=""10.0.15"" />
+    <PackageReference Include=""Refit.HttpClientFactory"" Version=""18.2.1"" />
+    <PackageReference Include=""System.Text.Json"" Version=""10.0.16"" />
     <PackageReference Include=""System.ComponentModel.Annotations"" Version=""5.0.0"" />
     <PackageReference Include=""System.Runtime.Serialization.Primitives"" Version=""4.3.0"" />
-    <PackageReference Include=""Microsoft.Extensions.DependencyInjection"" Version=""10.0.15"" />
-    <PackageReference Include=""Microsoft.Extensions.Http.Polly"" Version=""10.0.15"" />
+    <PackageReference Include=""Microsoft.Extensions.DependencyInjection"" Version=""10.0.16"" />
+    <PackageReference Include=""Microsoft.Extensions.Http.Polly"" Version=""10.0.16"" />
     <PackageReference Include=""Microsoft.Extensions.Http.Resilience"" Version=""10.11.0"" />
-    <PackageReference Include=""Microsoft.Extensions.Options.ConfigurationExtensions"" Version=""10.0.15"" />
+    <PackageReference Include=""Microsoft.Extensions.Options.ConfigurationExtensions"" Version=""10.0.16"" />
     <PackageReference Include=""Polly.Contrib.WaitAndRetry"" Version=""1.1.1"" />
     <PackageReference Include=""System.Reactive"" Version=""7.0.0"" />
     <PackageReference Include=""Apizr.Integrations.FileTransfer.MediatR"" Version=""6.4.2"" />
@@ -183,11 +183,11 @@ public static class ProjectFileContents
 
     public static readonly string Net110App = Net100App
         .Replace("<TargetFramework>net10.0</TargetFramework>", "<TargetFramework>net11.0</TargetFramework>")
-        .Replace(@"Version=""10.0.15""", @"Version=""11.0.0""");
+        .Replace(@"Version=""10.0.16""", @"Version=""11.0.1""");
 
     public static readonly string Net110AppWithWarningsAsErrors = Net100AppWithWarningsAsErrors
         .Replace("<TargetFramework>net10.0</TargetFramework>", "<TargetFramework>net11.0</TargetFramework>")
-        .Replace(@"Version=""10.0.15""", @"Version=""11.0.0""");
+        .Replace(@"Version=""10.0.16""", @"Version=""11.0.1""");
 
     // Apizr 6.x is compiled against the strong-named Refit 8.0.0 assembly, while newer Refit
     // releases are not strong-named, so Apizr output only compiles against Refit 8.
