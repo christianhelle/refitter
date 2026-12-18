@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Add Refit 18 support ([#1488](https://github.com/christianhelle/refitter/pull/1488)) ([@christianhelle](https://github.com/christianhelle/))
 - Judge route parameter emptiness from the schema ([#1486](https://github.com/christianhelle/refitter/pull/1486)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject a catch-all parameter in the first route segment ([#1485](https://github.com/christianhelle/refitter/pull/1485)) ([@christianhelle](https://github.com/christianhelle/))
 - Pin the input directory identity for the whole document read ([#1484](https://github.com/christianhelle/refitter/pull/1484)) ([@christianhelle](https://github.com/christianhelle/))
