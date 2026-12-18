@@ -8,10 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Refit" Version="17.1.0" />
-    <PackageReference Include="Refit.HttpClientFactory" Version="17.1.0" />
+    <PackageReference Include="Refit" Version="18.2.1" />
+    <PackageReference Include="Refit.HttpClientFactory" Version="18.2.1" />
     <!-- RestService.For moved to Refit.Reflection in Refit 17 -->
-    <PackageReference Include="Refit.Reflection" Version="17.1.0" />
+    <PackageReference Include="Refit.Reflection" Version="18.2.1" />
   </ItemGroup>
 
 </Project>
