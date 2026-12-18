@@ -6,11 +6,11 @@ using Refitter.Tests.TestUtilities;
 namespace Refitter.Tests.Scenarios;
 
 /// <summary>
-/// Refit 17 removed the reflection-based AddRefitClient, so DI registration must use AddRefitGeneratedClient.
-/// The net10.0 and net11.0 build templates reference Refit 17.
+/// Refit 17 and newer removed the reflection-based AddRefitClient, so DI registration must use AddRefitGeneratedClient.
+/// The net10.0 and net11.0 build templates reference Refit 18.
 /// </summary>
 [TestClass]
-public class Refit17DependencyInjectionTests
+public class Refit18DependencyInjectionTests
 {
     private const string OpenApiSpec = @"
 openapi: '3.0.0'
@@ -63,7 +63,7 @@ components:
     [DataRow("net10.0", TransientErrorHandler.Polly)]
     [DataRow("net10.0", TransientErrorHandler.HttpResilience)]
     [DataRow("net11.0", TransientErrorHandler.HttpResilience)]
-    public async Task Can_Build_Generated_Code_Against_Refit_17(
+    public async Task Can_Build_Generated_Code_Against_Refit_18(
         string targetFramework,
         TransientErrorHandler transientErrorHandler)
     {
@@ -76,7 +76,7 @@ components:
 
     [TestCategory("Integration")]
     [TestMethod]
-    public async Task Reflection_Based_Registration_Does_Not_Build_Against_Refit_17()
+    public async Task Reflection_Based_Registration_Does_Not_Build_Against_Refit_18()
     {
         string generatedCode = await GenerateCode(TransientErrorHandler.None, useGeneratedRefitClient: false);
         Action build = () => BuildHelper.BuildCSharpForTargetFramework("net10.0", generatedCode);
