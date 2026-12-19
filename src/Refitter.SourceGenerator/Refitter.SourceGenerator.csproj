@@ -31,6 +31,7 @@
     <PackageReference Include="Microsoft.ApplicationInsights" Version="2.23.0" PrivateAssets="all" />
     <!-- Compile-time only: MSBuild provides these assemblies when it loads the telemetry task -->
     <PackageReference Include="Microsoft.Build.Utilities.Core" Version="18.13.1" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
