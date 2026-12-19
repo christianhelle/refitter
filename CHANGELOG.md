@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Update dotnet monorepo ([#1470](https://github.com/christianhelle/refitter/pull/1470)) (@renovate[bot])
 - Add Refit 18 support ([#1488](https://github.com/christianhelle/refitter/pull/1488)) ([@christianhelle](https://github.com/christianhelle/))
 - Judge route parameter emptiness from the schema ([#1486](https://github.com/christianhelle/refitter/pull/1486)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject a catch-all parameter in the first route segment ([#1485](https://github.com/christianhelle/refitter/pull/1485)) ([@christianhelle](https://github.com/christianhelle/))
