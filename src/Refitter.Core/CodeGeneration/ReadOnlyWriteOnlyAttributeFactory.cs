@@ -22,21 +22,23 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersi
 
     public IEnumerable<string> CreateAttributes(PropertyModel property, JsonSchemaProperty schema)
     {
-        if (schema.IsReadOnly && schema.IsWriteOnly)
+        var isReadOnly = HasFlag(schema, "readOnly", property => property.IsReadOnly);
+        var isWriteOnly = HasFlag(schema, "writeOnly", property => property.IsWriteOnly);
+        if (isReadOnly && isWriteOnly)
         {
             yield return "[System.Text.Json.Serialization.JsonIgnore]";
             yield break;
         }
 
         var propertyType = property.Type.TrimEnd('?');
-        if (schema.IsReadOnly)
+        if (isReadOnly)
         {
             yield return jsonLibraryVersion >= DirectionalIgnoreVersion
                 ? WhenWriting
                 : $"[System.Text.Json.Serialization.JsonConverter(typeof(RefitterReadOnlyJsonConverter<{propertyType}>))]";
         }
 
-        if (schema.IsWriteOnly)
+        if (isWriteOnly)
         {
             yield return jsonLibraryVersion >= DirectionalIgnoreVersion
                 ? WhenReading
@@ -51,10 +53,30 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersi
             document,
             schema =>
             {
-                if (!found && schema.Properties?.Values.Any(property => property.IsReadOnly || property.IsWriteOnly) == true)
+                if (!found && schema.Properties?.Values.Any(
+                        property => HasFlag(property, "readOnly", item => item.IsReadOnly) ||
+                                    HasFlag(property, "writeOnly", item => item.IsWriteOnly)) == true)
                     found = true;
             });
         return found;
+    }
+
+    private static bool HasFlag(
+        JsonSchemaProperty schema,
+        string extension,
+        Func<JsonSchemaProperty, bool> getter)
+    {
+        if (getter(schema))
+            return true;
+
+        var actual = schema.ActualSchema;
+        if (actual is JsonSchemaProperty actualProperty && getter(actualProperty))
+            return true;
+
+        return actual.ExtensionData != null &&
+               actual.ExtensionData.TryGetValue(extension, out var value) &&
+               (value is true ||
+                (value is string text && string.Equals(text, "true", StringComparison.OrdinalIgnoreCase)));
     }
 
     internal static string CreateConverterSource(string contractsNamespace) => $$"""
