@@ -101,11 +101,11 @@ public static class RefitDocumentFilter
         try
         {
             clone = OpenApiDocument.FromJsonAsync(
-                    document.ToJson(),
-                    null!,
-                    SchemaType.Swagger2,
-                    target => new UnresolvedReferenceResolver(
-                        new OpenApiSchemaResolver(target, new SystemTextJsonSchemaGeneratorSettings())))
+                document.ToJson(),
+                Directory.GetCurrentDirectory(),
+                SchemaType.Swagger2,
+                target => new UnresolvedReferenceResolver(
+                    new OpenApiSchemaResolver(target, new SystemTextJsonSchemaGeneratorSettings())))
                 .GetAwaiter()
                 .GetResult();
         }
