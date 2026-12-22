@@ -86,8 +86,8 @@ public class RemoteRedirectPolicyTests
     public async Task Follows_A_Same_Host_Http_To_Https_Redirect()
     {
         var act = () => RemoteRedirectPolicy.EnsureAllowedAsync(
-            new Uri("http://example.com/openapi"),
-            new Uri("https://example.com:443/spec.json"));
+            new Uri("http://8.8.8.8/openapi"),
+            new Uri("https://8.8.8.8:443/spec.json"));
 
         await act.Should().NotThrowAsync();
     }
@@ -109,6 +109,17 @@ public class RemoteRedirectPolicyTests
         var act = () => RemoteRedirectPolicy.EnsureAllowedAsync(
             new Uri("http://example.com:8080/openapi"),
             new Uri("https://example.com:8443/spec.json"));
+
+        await act.Should().ThrowAsync<ReferenceResolutionException>()
+            .WithMessage("*change host, port, or scheme*");
+    }
+
+    [TestMethod]
+    public async Task Rejects_A_Hostname_Https_Upgrade_Without_Address_Pinning()
+    {
+        var act = () => RemoteRedirectPolicy.EnsureAllowedAsync(
+            new Uri("http://example.com/openapi"),
+            new Uri("https://example.com/spec.json"));
 
         await act.Should().ThrowAsync<ReferenceResolutionException>()
             .WithMessage("*change host, port, or scheme*");

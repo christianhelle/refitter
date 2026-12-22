@@ -67,14 +67,15 @@ internal static class RemoteRedirectPolicy
         current.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
         destination.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
         current.Port == 80 &&
-        destination.Port == 443;
+        destination.Port == 443 &&
+        IPAddress.TryParse(destination.DnsSafeHost, out _);
 
     private static bool IsHttp(Uri uri) =>
         uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
 
     private static bool IsRestrictedHost(string host) =>
-        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-        host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
+        host.TrimEnd('.').Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+        host.TrimEnd('.').EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsRestrictedDestination(Uri destination) =>
         IsRestrictedHost(destination.DnsSafeHost) ||
