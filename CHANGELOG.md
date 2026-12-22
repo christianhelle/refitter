@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Reject redirects to another host while downloading remote documents ([#1493](https://github.com/christianhelle/refitter/pull/1493)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject external references while cloning a filtered document ([#1498](https://github.com/christianhelle/refitter/pull/1498)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject root OpenAPI documents below a linked parent directory ([#1495](https://github.com/christianhelle/refitter/pull/1495)) ([@christianhelle](https://github.com/christianhelle/))
 - Check every existing ancestor of an output path outside the working directory ([#1496](https://github.com/christianhelle/refitter/pull/1496)) ([@christianhelle](https://github.com/christianhelle/))
