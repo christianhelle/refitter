@@ -244,8 +244,8 @@ paths:
     }
 
     [TestMethod]
-    [DataRow("https://petstore.swagger.io/v2/swagger.json")]
-    [DataRow("http://petstore.swagger.io/v2/swagger.json")]
+    [DataRow("https://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.json")]
+    [DataRow("http://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.json")]
     public async Task Create_From_Http_Url_Returns_NotNull(string url)
     {
         var document = await OpenApiDocumentFactory.CreateAsync(url);
@@ -278,19 +278,21 @@ paths:
     [TestMethod]
     public async Task IsHttp_Detects_Http_Protocol()
     {
-        var document = await OpenApiDocumentFactory.CreateAsync("http://petstore.swagger.io/v2/swagger.json");
+        var document = await OpenApiDocumentFactory.CreateAsync(
+            "http://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.json");
         document.Should().NotBeNull();
     }
 
     [TestMethod]
     public async Task IsHttp_Detects_Https_Protocol()
     {
-        var document = await OpenApiDocumentFactory.CreateAsync("https://petstore.swagger.io/v2/swagger.json");
+        var document = await OpenApiDocumentFactory.CreateAsync(
+            "https://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.json");
         document.Should().NotBeNull();
     }
 
     [TestMethod]
-    [DataRow("https://petstore.swagger.io/v2/swagger.yaml")]
+    [DataRow("https://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.yaml")]
     public async Task Create_From_Yaml_Url_Returns_NotNull(string url)
     {
         var document = await OpenApiDocumentFactory.CreateAsync(url);
