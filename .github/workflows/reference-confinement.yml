@@ -39,4 +39,4 @@ jobs:
     - name: 🛠️ Build
       run: dotnet build -c Release src/Refitter.Tests/Refitter.Tests.csproj
     - name: 🧪 Local reference tests
-      run: dotnet test --project src/Refitter.Tests/Refitter.Tests.csproj -c Release --no-build --filter "TestCategory!=Integration&(FullyQualifiedName~ConfinedFile|FullyQualifiedName~Reference|FullyQualifiedName~Symlink)"
+      run: dotnet test --project src/Refitter.Tests/Refitter.Tests.csproj -c Release --no-build --filter "TestCategory!=Integration&(FullyQualifiedName~ConfinedFile|FullyQualifiedName~Reference|FullyQualifiedName~Symlink|FullyQualifiedName~CliFileWriterTests)"

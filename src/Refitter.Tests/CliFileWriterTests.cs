@@ -357,6 +357,204 @@ public class CliFileWriterTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
+    public async Task WriteAsync_Refuses_Symlinked_Ancestor_Outside_Working_Directory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "refitter-" + Guid.NewGuid().ToString("N"));
+        var work = Path.Combine(root, "work");
+        var bundle = Path.Combine(root, "bundle");
+        var victim = Path.Combine(root, "victim");
+        Directory.CreateDirectory(work);
+        Directory.CreateDirectory(bundle);
+        Directory.CreateDirectory(victim);
+        var previous = Directory.GetCurrentDirectory();
+        try
+        {
+            var redirect = Path.Combine(bundle, "redirect");
+            CreateDirectoryLink(redirect, victim);
+            Directory.SetCurrentDirectory(work);
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+            var output = Path.Combine(redirect, "Generated", "Output.cs");
+
+            Func<Task> act = () => writer.WriteAsync(new PlannedFile(output, "// injected"), default);
+
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage($"*{redirect}*symbolic link*");
+            Directory.GetFileSystemEntries(victim).Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WriteAsync_Writes_To_Working_Directory_When_Working_Directory_Is_Linked()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "CliFileWriterTests", Guid.NewGuid().ToString("N"));
+        var real = Path.Combine(root, "real");
+        var previous = Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(Path.Combine(real, "work"));
+        try
+        {
+            var link = Path.Combine(root, "link");
+            CreateDirectoryLink(link, real);
+            Directory.SetCurrentDirectory(Path.Combine(link, "work"));
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+
+            await writer.WriteAsync(new PlannedFile("Client.cs", "// ok"), default);
+
+            File.Exists(Path.Combine(real, "work", "Client.cs")).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WriteAsync_Allows_Absolute_Output_Through_An_Alias_Of_The_Working_Directory()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "CliFileWriterTests", Guid.NewGuid().ToString("N"));
+        var real = Path.Combine(root, "real");
+        var work = Path.Combine(real, "work");
+        var previous = Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(work);
+        try
+        {
+            var link = Path.Combine(root, "link");
+            CreateDirectoryLink(link, real);
+            Directory.SetCurrentDirectory(work);
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+            var output = Path.Combine(link, "work", "Generated", "Output.cs");
+
+            await writer.WriteAsync(new PlannedFile(output, "// ok"), default);
+
+            File.Exists(Path.Combine(work, "Generated", "Output.cs")).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WriteAsync_Refuses_A_Link_Below_The_Working_Directory_That_Targets_It()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "CliFileWriterTests", Guid.NewGuid().ToString("N"));
+        var previous = Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(root);
+        try
+        {
+            Directory.SetCurrentDirectory(root);
+            Directory.CreateDirectory(Path.Combine(root, "bundle"));
+            CreateDirectoryLink(Path.Combine(root, "bundle", "redirect"), root);
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+            var output = Path.Combine("bundle", "redirect", "Generated", "Output.cs");
+
+            Func<Task> act = () => writer.WriteAsync(new PlannedFile(output, "// injected"), default);
+
+            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*symbolic link*");
+            File.Exists(Path.Combine(root, "Generated", "Output.cs")).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WriteAsync_Allows_A_Direct_Alias_Of_The_Working_Directory()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "CliFileWriterTests", Guid.NewGuid().ToString("N"));
+        var real = Path.Combine(root, "real");
+        var work = Path.Combine(real, "work");
+        var previous = Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(work);
+        try
+        {
+            var alias = Path.Combine(root, "alias");
+            CreateDirectoryLink(alias, work);
+            Directory.SetCurrentDirectory(work);
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+            var output = Path.Combine(alias, "Generated", "Output.cs");
+
+            await writer.WriteAsync(new PlannedFile(output, "// ok"), default);
+
+            File.Exists(Path.Combine(work, "Generated", "Output.cs")).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WriteAsync_Refuses_A_Below_Boundary_Link_Reached_Through_A_Working_Directory_Alias()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "CliFileWriterTests", Guid.NewGuid().ToString("N"));
+        var real = Path.Combine(root, "real");
+        var work = Path.Combine(real, "work");
+        var previous = Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(Path.Combine(work, "bundle"));
+        try
+        {
+            CreateDirectoryLink(Path.Combine(root, "alias"), real);
+            CreateDirectoryLink(Path.Combine(work, "bundle", "redirect"), real);
+            Directory.SetCurrentDirectory(work);
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+            var output = Path.Combine(root, "alias", "work", "bundle", "redirect", "work", "Generated", "Output.cs");
+
+            Func<Task> act = () => writer.WriteAsync(new PlannedFile(output, "// injected"), default);
+
+            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*symbolic link*");
+            File.Exists(Path.Combine(work, "Generated", "Output.cs")).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WriteAsync_Allows_Output_Beneath_A_Trusted_System_Alias()
+    {
+        if (!Directory.Exists("/tmp"))
+        {
+            Assert.Inconclusive("/tmp is not available on this platform");
+            return;
+        }
+
+        var directory = Path.Combine("/tmp", "refitter-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var output = Path.Combine(directory, "Output.cs");
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+
+            await writer.WriteAsync(new PlannedFile(output, "// ok"), default);
+
+            (await File.ReadAllTextAsync(output)).Should().Be("// ok");
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void IsUnder_Treats_Filesystem_Root_Descendants_As_Inside()
     {
         if (OperatingSystem.IsWindows())
