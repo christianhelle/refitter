@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Diagnostics.CodeAnalysis;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using YamlDotNet.Core;
@@ -66,9 +67,77 @@ internal static class OpenApiDocumentReader
         // link to another location while references are being read cannot change what "inside" means
         var rootDirectory = Path.GetDirectoryName(fullPath);
         var rootIdentity = string.IsNullOrEmpty(rootDirectory) ? null : ConfinedFile.CaptureRoot(rootDirectory);
+        if (HasLinkedParentDirectory(fullPath))
+            throw InputDocumentParentLinkBlocked(fullPath);
         content ??= ReadRootFile(openApiPath, fullPath, rootIdentity);
         var root = await reading.ReadLocalRootAsync(fullPath, content, rootIdentity).ConfigureAwait(false);
         return reading.ToSet(fullPath, root);
+    }
+
+    /// <summary>
+    /// Determines whether a directory between the input document and the filesystem root is a symbolic link.
+    /// A bundle can ship a directory link whose target is outside the submitted tree; because the final file
+    /// is regular, the final-component check alone would accept that document. For inputs beneath the working
+    /// directory the scan stops at the working directory; other inputs are scanned to the filesystem root.
+    /// Well-known macOS aliases /tmp, /var and /etc are trusted when they resolve to their canonical target.
+    /// See GHSA-fjx7-vrmh-7wgg.
+    /// </summary>
+    private static bool HasLinkedParentDirectory(string fullPath)
+    {
+        var workingDirectory = Path.GetFullPath(Directory.GetCurrentDirectory());
+        workingDirectory = workingDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (workingDirectory.Length == 0)
+            workingDirectory = Path.DirectorySeparatorChar.ToString();
+        var directory = Path.GetDirectoryName(fullPath)?
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var workingIdentity = ConfinedFile.CaptureRoot(workingDirectory);
+        while (!string.IsNullOrEmpty(directory))
+        {
+            if (Directory.Exists(directory) &&
+                (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0 &&
+                !IsTrustedSystemAlias(directory!))
+            {
+                return true;
+            }
+
+            if (workingIdentity != null &&
+                string.Equals(ConfinedFile.CaptureRoot(directory!), workingIdentity, StringComparison.Ordinal))
+                break;
+
+            var parent = Path.GetDirectoryName(directory);
+            if (string.Equals(parent, directory, PathComparison))
+                break;
+
+            directory = parent;
+        }
+
+        return false;
+    }
+
+    [SuppressMessage("Major Code Smell", "S5443:Use a directory that is not publicly writable", Justification = "Only compares known OS alias paths; it does not use a temporary directory.")]
+    private static bool IsTrustedSystemAlias(string path)
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            return false;
+
+        var normalized = Path.GetFullPath(path)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            return false;
+
+        var canonical = normalized.ToLowerInvariant() switch
+        {
+            "/tmp" => "/private/tmp",
+            "/var" => "/private/var",
+            "/etc" => "/private/etc",
+            _ => null
+        };
+        if (canonical == null)
+            return false;
+
+        var resolved = ConfinedFile.CaptureRoot(normalized)?
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return string.Equals(resolved, canonical, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -711,6 +780,10 @@ internal static class OpenApiDocumentReader
     internal static ReferenceResolutionException InputDocumentLinkBlocked(string path) =>
         new($"The OpenAPI document \"{path}\" is a symbolic link. Symbolic links are not followed for the input " +
             "document; pass the path of the actual file instead.");
+
+    internal static ReferenceResolutionException InputDocumentParentLinkBlocked(string path) =>
+        new($"The OpenAPI document \"{path}\" passes through a linked parent directory (symbolic link). " +
+            "Symbolic links are not followed for the input document; pass a path without linked parents instead.");
 
     internal static ReferenceResolutionException SymbolicLinkBlocked(string reference, string resolved) =>
         new($"Local '$ref' \"{reference}\" resolves to \"{resolved}\", which is or passes through a symbolic " +
