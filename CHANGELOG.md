@@ -3,6 +3,8 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Escape Markdown in generated XML documentation ([#1491](https://github.com/christianhelle/refitter/pull/1491)) ([@christianhelle](https://github.com/christianhelle/))
+- Bump YamlDotNet to patched 18.1.2 ([#1494](https://github.com/christianhelle/refitter/pull/1494)) ([@christianhelle](https://github.com/christianhelle/))
 - Update dotnet monorepo ([#1470](https://github.com/christianhelle/refitter/pull/1470)) (@renovate[bot])
 - Add Refit 18 support ([#1488](https://github.com/christianhelle/refitter/pull/1488)) ([@christianhelle](https://github.com/christianhelle/))
 - Judge route parameter emptiness from the schema ([#1486](https://github.com/christianhelle/refitter/pull/1486)) ([@christianhelle](https://github.com/christianhelle/))
