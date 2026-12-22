@@ -61,6 +61,8 @@ internal static class OpenApiDocumentReader
         var fullPath = Path.GetFullPath(openApiPath);
         if (File.Exists(fullPath) && (File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
             throw InputDocumentLinkBlocked(fullPath);
+        if (HasLinkedParentDirectory(fullPath))
+            throw InputDocumentLinkBlocked(fullPath);
 
         // The directory identity is captured once, before the root is read, so a directory swapped for a
         // link to another location while references are being read cannot change what "inside" means
@@ -69,6 +71,32 @@ internal static class OpenApiDocumentReader
         content ??= ReadRootFile(openApiPath, fullPath, rootIdentity);
         var root = await reading.ReadLocalRootAsync(fullPath, content, rootIdentity).ConfigureAwait(false);
         return reading.ToSet(fullPath, root);
+    }
+
+    /// <summary>
+    /// Determines whether a directory between the input document and the filesystem root is a symbolic link.
+    /// A bundle can ship a directory link whose target is outside the submitted tree; because the final file
+    /// is regular, the final-component check alone would accept that document. See GHSA-fjx7-vrmh-7wgg.
+    /// </summary>
+    private static bool HasLinkedParentDirectory(string fullPath)
+    {
+        var directory = Path.GetDirectoryName(fullPath);
+        while (!string.IsNullOrEmpty(directory))
+        {
+            if (Directory.Exists(directory) &&
+                (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+            {
+                return true;
+            }
+
+            var parent = Path.GetDirectoryName(directory);
+            if (string.Equals(parent, directory, PathComparison))
+                break;
+
+            directory = parent;
+        }
+
+        return false;
     }
 
     /// <summary>
