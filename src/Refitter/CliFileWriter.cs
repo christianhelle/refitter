@@ -1,4 +1,5 @@
 using Refitter.Core;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Refitter;
 
@@ -84,20 +85,29 @@ public class CliFileWriter : IFileWriter
 
         if (!string.Equals(root, current, comparison) && !IsUnder(root, current))
         {
-            while (!string.IsNullOrEmpty(current))
-            {
-                if (!IsTrustedSystemAlias(current))
-                    ThrowIfLinkedDirectory(current);
-                var parent = Path.GetDirectoryName(current);
-                if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, comparison))
-                    break;
-
-                current = parent;
-            }
-
+            CheckAllAncestors(current, comparison);
             return;
         }
 
+        CheckBelowWorkingDirectory(current, root, comparison);
+    }
+
+    private static void CheckAllAncestors(string current, StringComparison comparison)
+    {
+        while (!string.IsNullOrEmpty(current))
+        {
+            if (!IsTrustedSystemAlias(current))
+                ThrowIfLinkedDirectory(current);
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, comparison))
+                break;
+
+            current = parent;
+        }
+    }
+
+    private static void CheckBelowWorkingDirectory(string current, string root, StringComparison comparison)
+    {
         while (!string.Equals(current, root, comparison))
         {
             ThrowIfLinkedDirectory(current);
@@ -109,6 +119,7 @@ public class CliFileWriter : IFileWriter
         }
     }
 
+    [SuppressMessage("Major Code Smell", "S5443:Use a directory that is not publicly writable", Justification = "Only compares known OS alias paths; it does not use a temporary directory.")]
     private static bool IsTrustedSystemAlias(string path)
     {
         if (OperatingSystem.IsWindows())
