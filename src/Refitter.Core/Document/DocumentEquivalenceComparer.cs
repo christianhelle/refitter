@@ -46,6 +46,17 @@ internal sealed class DocumentEquivalenceComparer
             var token = NormalizeJsonToken(JToken.Parse(CreateOpenApiJson(value)));
             if (value is NSwag.OpenApiOperation { Security: { Count: 0 } })
                 token["security"] = new JArray();
+            if (value is NSwag.OpenApiPathItem pathItem)
+            {
+                foreach (var operation in pathItem)
+                {
+                    if (operation.Value?.Security is { Count: 0 } &&
+                        token[operation.Key] is JObject operationToken)
+                    {
+                        operationToken["security"] = new JArray();
+                    }
+                }
+            }
 
             return token;
         }
