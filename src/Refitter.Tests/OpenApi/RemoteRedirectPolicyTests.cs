@@ -60,4 +60,25 @@ public class RemoteRedirectPolicyTests
             new Uri("https://example.com/openapi"),
             new Uri("https://other.example.com/spec.json")).Should().BeFalse();
     }
+
+    [TestMethod]
+    public async Task Rejects_A_Cross_Origin_Redirect_Before_Dns_Resolution()
+    {
+        var act = () => RemoteRedirectPolicy.EnsureAllowedAsync(
+            new Uri("https://example.com/openapi"),
+            new Uri("https://attacker.example/spec.json"));
+
+        await act.Should().ThrowAsync<ReferenceResolutionException>()
+            .WithMessage("*cross-origin*");
+    }
+
+    [TestMethod]
+    public async Task Follows_A_Same_Origin_Redirect_From_The_Policy()
+    {
+        var act = () => RemoteRedirectPolicy.EnsureAllowedAsync(
+            new Uri("https://example.com/openapi"),
+            new Uri("https://example.com/spec.json"));
+
+        await act.Should().NotThrowAsync();
+    }
 }
