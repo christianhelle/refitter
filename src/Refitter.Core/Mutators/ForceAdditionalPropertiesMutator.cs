@@ -10,11 +10,14 @@ internal sealed class ForceAdditionalPropertiesMutator(bool forceAdditionalPrope
         if (!forceAdditionalProperties)
             return;
 
-        foreach (var kvp in document.Components.Schemas)
-        {
-            var schema = kvp.Value.ActualSchema;
-            if (schema.AdditionalPropertiesSchema is null)
-                schema.AllowAdditionalProperties = true;
-        }
+        // The force setting must reopen every schema the disable setting can close, including inline
+        // composed branches and nested schemas. An explicit additionalProperties schema stays untouched.
+        SchemaWalker.TraverseDocumentSchemas(
+            document,
+            schema =>
+            {
+                if (schema.AdditionalPropertiesSchema is null)
+                    schema.AllowAdditionalProperties = true;
+            });
     }
 }

@@ -76,6 +76,37 @@ public class ForceAdditionalPropertiesMutatorTests
     }
 
     [TestMethod]
+    public async Task Mutate_WithForceAdditionalPropertiesTrue_Reopens_Nested_Inline_Objects()
+    {
+        var document = await OpenApiDocument.FromJsonAsync("""
+            {
+              "openapi": "3.0.1",
+              "info": { "title": "Test", "version": "1.0" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Parent": {
+                    "type": "object",
+                    "properties": {
+                      "nested": {
+                        "type": "object",
+                        "properties": { "value": { "type": "string" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """);
+
+        new DisableAdditionalPropertiesMutator(generateDefaultAdditionalProperties: false).Mutate(document);
+        new ForceAdditionalPropertiesMutator(forceAdditionalProperties: true).Mutate(document);
+
+        document.Components!.Schemas["Parent"].ActualSchema.Properties["nested"]
+            .ActualSchema.AllowAdditionalProperties.Should().BeTrue();
+    }
+
+    [TestMethod]
     public async Task Mutate_WithNoComponentsSchemas_DoesNotThrow()
     {
         var document = await OpenApiDocument.FromJsonAsync("""
