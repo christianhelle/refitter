@@ -69,8 +69,9 @@ public class CliFileWriter : IFileWriter
     /// Refuses to proceed when an existing directory in the chain below the output root is a symbolic link.
     /// The output root is the current working directory, and components above it are deliberately not
     /// checked because users may work inside a linked home or checkout. For a target outside the working
-    /// directory only the final directory is checked: every other component the CLI would create does not
-    /// exist yet, and existing ancestors were chosen by the user through an explicit absolute path.
+    /// directory every existing ancestor is checked, since a directory link from an imported bundle can
+    /// redirect an explicit absolute output path to a file outside the selected output tree. See
+    /// GHSA-c3mf-ff5h-wx5f.
     /// </summary>
     private static void EnsureNoLinkedDirectories(string? directory)
     {
@@ -83,7 +84,16 @@ public class CliFileWriter : IFileWriter
 
         if (!IsUnder(root, current))
         {
-            ThrowIfLinkedDirectory(current);
+            while (!string.IsNullOrEmpty(current))
+            {
+                ThrowIfLinkedDirectory(current);
+                var parent = Path.GetDirectoryName(current);
+                if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, comparison))
+                    break;
+
+                current = parent;
+            }
+
             return;
         }
 
