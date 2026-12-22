@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Diagnostics.CodeAnalysis;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using YamlDotNet.Core;
@@ -101,6 +102,7 @@ internal static class OpenApiDocumentReader
         return false;
     }
 
+    [SuppressMessage("Major Code Smell", "S5443:Use a directory that is not publicly writable", Justification = "Only compares known OS alias paths; it does not use a temporary directory.")]
     private static bool IsTrustedSystemAlias(string path)
     {
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
