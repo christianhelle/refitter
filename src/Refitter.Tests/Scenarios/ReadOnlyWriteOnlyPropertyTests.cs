@@ -56,6 +56,24 @@ public class ReadOnlyWriteOnlyPropertyTests
     }
 
     [TestMethod]
+    public async Task Marks_ReadOnly_Properties_As_Write_Ignored()
+    {
+        var generatedCode = await GenerateCode();
+
+        generatedCode.Should().Contain(
+            "[JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]");
+    }
+
+    [TestMethod]
+    public async Task Marks_WriteOnly_Properties_As_Read_Ignored()
+    {
+        var generatedCode = await GenerateCode();
+
+        generatedCode.Should().Contain(
+            "[JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]");
+    }
+
+    [TestMethod]
     [TestCategory("Integration")]
     public async Task Can_Build_Generated_Code()
     {
