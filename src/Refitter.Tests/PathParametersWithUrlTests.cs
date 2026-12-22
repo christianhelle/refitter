@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using Refitter.Core;
 using Refitter.Tests.Build;
+using Refitter.Tests.Resources;
 using Refitter.Tests.TestUtilities;
 
 namespace Refitter.Tests;
@@ -10,28 +11,34 @@ namespace Refitter.Tests;
 public class PathParametersWithUrlTests
 {
     [TestMethod]
-    [DataRow("https://petstore3.swagger.io/api/v3/openapi.json")]
+    [DataRow(SampleOpenSpecifications.SwaggerPetstoreJsonV3, "application/json")]
 #if !DEBUG
-    [DataRow("https://petstore3.swagger.io/api/v3/openapi.yaml")]
-    [DataRow("https://petstore.swagger.io/v2/swagger.json")]
-    [DataRow("https://petstore.swagger.io/v2/swagger.yaml")]
+    [DataRow(SampleOpenSpecifications.SwaggerPetstoreYamlV3, "application/yaml")]
+    [DataRow(SampleOpenSpecifications.SwaggerPetstoreJsonV2, "application/json")]
+    [DataRow(SampleOpenSpecifications.SwaggerPetstoreYamlV2, "application/yaml")]
 #endif
-    public async Task Can_Generate_Code(string url)
+    public async Task Can_Generate_Code(SampleOpenSpecifications version, string contentType)
     {
-        var generatedCode = await GenerateCode(url);
+        await using var server = new LocalHttpServer(
+            EmbeddedResources.GetSwaggerPetstore(version),
+            contentType);
+        var generatedCode = await GenerateCode(server.Url);
         generatedCode.Should().NotBeNullOrWhiteSpace();
     }
 
     [TestMethod]
-    [DataRow("https://petstore3.swagger.io/api/v3/openapi.json")]
+    [DataRow(SampleOpenSpecifications.SwaggerPetstoreJsonV3, "application/json")]
 #if !DEBUG
-    [DataRow("https://petstore3.swagger.io/api/v3/openapi.yaml")]
-    [DataRow("https://petstore.swagger.io/v2/swagger.json")]
-    [DataRow("https://petstore.swagger.io/v2/swagger.yaml")]
+    [DataRow(SampleOpenSpecifications.SwaggerPetstoreYamlV3, "application/yaml")]
+    [DataRow(SampleOpenSpecifications.SwaggerPetstoreJsonV2, "application/json")]
+    [DataRow(SampleOpenSpecifications.SwaggerPetstoreYamlV2, "application/yaml")]
 #endif
-    public async Task Can_Build_Generated_Code(string url)
+    public async Task Can_Build_Generated_Code(SampleOpenSpecifications version, string contentType)
     {
-        var generatedCode = await GenerateCode(url);
+        await using var server = new LocalHttpServer(
+            EmbeddedResources.GetSwaggerPetstore(version),
+            contentType);
+        var generatedCode = await GenerateCode(server.Url);
         BuildHelper
             .BuildCSharp(generatedCode)
             .Should()
