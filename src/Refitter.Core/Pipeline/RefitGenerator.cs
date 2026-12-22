@@ -123,7 +123,7 @@ public class RefitGenerator(
     public string Generate() =>
         UnicodeLineTerminatorSanitizer.Sanitize(
             MarkdownDocumentationSanitizer.EscapeGeneratedXmlDocumentation(
-                FormatSingleFile(RunPipeline(document, settings), settings)));
+                FormatSingleFile(RunPipeline(document, settings), settings, document)));
 
     /// <summary>
     /// Generates multiple files containing Refit interfaces and contracts.
@@ -162,7 +162,8 @@ public class RefitGenerator(
 
     private static string FormatSingleFile(
         GenerationResult result,
-        RefitGeneratorSettings settings)
+        RefitGeneratorSettings settings,
+        OpenApiDocument document)
     {
         var contracts = settings.GenerateClients
             ? RefitInterfaceImports
@@ -171,6 +172,8 @@ public class RefitGenerator(
                     result.Contracts,
                     (current, import) => current.Replace($"{import}.", string.Empty))
             : result.Contracts;
+        if (settings.GenerateContracts)
+            contracts = WithDirectionalConverters(contracts, settings, document);
 
         var output = new StringBuilder()
             .AppendLine(
@@ -196,7 +199,7 @@ public class RefitGenerator(
 
         if (settings.GenerateContracts)
         {
-            generatedFiles.Add(new(TypenameConstants.Contracts, result.Contracts));
+            generatedFiles.Add(new(TypenameConstants.Contracts, WithDirectionalConverters(result.Contracts, settings, document)));
         }
 
         if (!string.IsNullOrWhiteSpace(result.SerializerContext))
@@ -240,5 +243,23 @@ public class RefitGenerator(
                     })
                 .ToList()
             : generatedFiles;
+    }
+
+    private static string WithDirectionalConverters(
+        string contracts,
+        RefitGeneratorSettings settings,
+        OpenApiDocument document)
+    {
+        var jsonLibraryVersion = settings.CodeGeneratorSettings?.JsonLibraryVersion ?? 8.0m;
+        if (jsonLibraryVersion >= 10.0m ||
+            string.IsNullOrWhiteSpace(contracts) ||
+            !ReadOnlyWriteOnlyAttributeFactory.HasDirectionalProperties(document))
+        {
+            return contracts;
+        }
+
+        var contractsNamespace = settings.ContractsNamespace ?? settings.Namespace;
+        return contracts.TrimEnd() + Environment.NewLine + Environment.NewLine +
+               ReadOnlyWriteOnlyAttributeFactory.CreateConverterSource(contractsNamespace);
     }
 }

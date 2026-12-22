@@ -98,7 +98,8 @@ internal class CSharpClientGeneratorFactory
             },
         };
         csharpClientGeneratorSettings.CSharpGeneratorSettings.PropertyAttributeFactory =
-            new ReadOnlyWriteOnlyAttributeFactory();
+            new ReadOnlyWriteOnlyAttributeFactory(
+                codeGeneration.CodeGeneratorSettings?.JsonLibraryVersion ?? 8.0m);
 
         if (codeGeneration.ParameterNameGenerator != null)
         {

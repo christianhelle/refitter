@@ -58,7 +58,8 @@ public class ReadOnlyWriteOnlyPropertyTests
     [TestMethod]
     public async Task Marks_ReadOnly_Properties_As_Write_Ignored()
     {
-        var generatedCode = await GenerateCode();
+        var generatedCode = await GenerateCode(
+            settings => settings.CodeGeneratorSettings = new CodeGeneratorSettings { JsonLibraryVersion = 10.0m });
 
         generatedCode.Should().Contain(
             "[JsonIgnore(Condition = JsonIgnoreCondition.WhenWriting)]");
@@ -67,10 +68,22 @@ public class ReadOnlyWriteOnlyPropertyTests
     [TestMethod]
     public async Task Marks_WriteOnly_Properties_As_Read_Ignored()
     {
-        var generatedCode = await GenerateCode();
+        var generatedCode = await GenerateCode(
+            settings => settings.CodeGeneratorSettings = new CodeGeneratorSettings { JsonLibraryVersion = 10.0m });
 
         generatedCode.Should().Contain(
             "[JsonIgnore(Condition = JsonIgnoreCondition.WhenReading)]");
+    }
+
+    [TestMethod]
+    public async Task Uses_Directional_Converters_Before_System_Text_Json_10()
+    {
+        var generatedCode = await GenerateCode();
+
+        generatedCode.Should().NotContain("WhenWriting");
+        generatedCode.Should().NotContain("WhenReading");
+        generatedCode.Should().Contain("RefitterReadOnlyJsonConverter");
+        generatedCode.Should().Contain("RefitterWriteOnlyJsonConverter");
     }
 
     [TestMethod]

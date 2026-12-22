@@ -1,6 +1,7 @@
 using NJsonSchema;
 using NJsonSchema.CodeGeneration.CSharp;
 using NJsonSchema.CodeGeneration.CSharp.Models;
+using NSwag;
 
 namespace Refitter.Core;
 
@@ -9,8 +10,10 @@ namespace Refitter.Core;
 /// from a response but is not serialized into a request; a <c>writeOnly</c> property is serialized into a
 /// request but is not deserialized from a response. See GHSA-qrwx-7j23-j4f3 and GHSA-q3w2-3jj5-8vjf.
 /// </summary>
-internal sealed class ReadOnlyWriteOnlyAttributeFactory : IPropertyAttributeFactory
+internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersion) : IPropertyAttributeFactory
 {
+    private const decimal DirectionalIgnoreVersion = 10.0m;
+
     private const string WhenWriting =
         "[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWriting)]";
 
@@ -19,10 +22,58 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory : IPropertyAttributeFact
 
     public IEnumerable<string> CreateAttributes(PropertyModel property, JsonSchemaProperty schema)
     {
+        var propertyType = property.Type.TrimEnd('?');
         if (schema.IsReadOnly)
-            yield return WhenWriting;
+        {
+            yield return jsonLibraryVersion >= DirectionalIgnoreVersion
+                ? WhenWriting
+                : $"[System.Text.Json.Serialization.JsonConverter(typeof(RefitterReadOnlyJsonConverter<{propertyType}>))]";
+        }
 
         if (schema.IsWriteOnly)
-            yield return WhenReading;
+        {
+            yield return jsonLibraryVersion >= DirectionalIgnoreVersion
+                ? WhenReading
+                : $"[System.Text.Json.Serialization.JsonConverter(typeof(RefitterWriteOnlyJsonConverter<{propertyType}>))]";
+        }
     }
+
+    internal static bool HasDirectionalProperties(OpenApiDocument document)
+    {
+        var found = false;
+        SchemaWalker.TraverseDocumentSchemas(
+            document,
+            schema =>
+            {
+                if (!found && schema.Properties?.Values.Any(property => property.IsReadOnly || property.IsWriteOnly) == true)
+                    found = true;
+            });
+        return found;
+    }
+
+    internal static string CreateConverterSource(string contractsNamespace) => $$"""
+        namespace {{contractsNamespace}}
+        {
+            internal sealed class RefitterReadOnlyJsonConverter<T> : global::System.Text.Json.Serialization.JsonConverter<T>
+            {
+                public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+                    => global::System.Text.Json.JsonSerializer.Deserialize<T>(ref reader, options)!;
+
+                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options)
+                    => global::System.Text.Json.JsonSerializer.Serialize(writer, default(T), options);
+            }
+
+            internal sealed class RefitterWriteOnlyJsonConverter<T> : global::System.Text.Json.Serialization.JsonConverter<T>
+            {
+                public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+                {
+                    reader.Skip();
+                    return default!;
+                }
+
+                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options)
+                    => global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
+            }
+        }
+        """;
 }
