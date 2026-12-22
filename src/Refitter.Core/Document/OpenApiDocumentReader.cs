@@ -82,14 +82,17 @@ internal static class OpenApiDocumentReader
     /// </summary>
     private static bool HasLinkedParentDirectory(string fullPath)
     {
-        var workingDirectory = Path.GetFullPath(Directory.GetCurrentDirectory())
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var workingDirectory = Path.GetFullPath(Directory.GetCurrentDirectory());
+        workingDirectory = workingDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (workingDirectory.Length == 0)
+            workingDirectory = Path.DirectorySeparatorChar.ToString();
         var directory = Path.GetDirectoryName(fullPath)?
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var stopAt = IsWithin(workingDirectory, fullPath) || string.Equals(directory, workingDirectory, PathComparison)
+        var stopAt = IsWithinExact(workingDirectory, fullPath) ||
+                     string.Equals(directory, workingDirectory, StringComparison.Ordinal)
             ? workingDirectory
             : null;
-        while (!string.IsNullOrEmpty(directory) && !string.Equals(directory, stopAt, PathComparison))
+        while (!string.IsNullOrEmpty(directory) && !string.Equals(directory, stopAt, StringComparison.Ordinal))
         {
             if (Directory.Exists(directory) &&
                 (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0 &&
@@ -106,6 +109,17 @@ internal static class OpenApiDocumentReader
         }
 
         return false;
+    }
+
+    private static bool IsWithinExact(string rootDirectory, string candidate)
+    {
+        var root = Path.GetFullPath(rootDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var path = Path.GetFullPath(candidate);
+        return path.Equals(root, StringComparison.Ordinal) ||
+               (root.Length > 0 && path.StartsWith(
+                   root + Path.DirectorySeparatorChar,
+                   StringComparison.Ordinal));
     }
 
     [SuppressMessage("Major Code Smell", "S5443:Use a directory that is not publicly writable", Justification = "Only compares known OS alias paths; it does not use a temporary directory.")]
