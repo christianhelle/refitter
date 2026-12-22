@@ -22,6 +22,12 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersi
 
     public IEnumerable<string> CreateAttributes(PropertyModel property, JsonSchemaProperty schema)
     {
+        if (schema.IsReadOnly && schema.IsWriteOnly)
+        {
+            yield return "[System.Text.Json.Serialization.JsonIgnore]";
+            yield break;
+        }
+
         var propertyType = property.Type.TrimEnd('?');
         if (schema.IsReadOnly)
         {
