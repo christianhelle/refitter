@@ -609,8 +609,8 @@ run_tests() {
 
     local url
     for url in \
-        "https://petstore3.swagger.io/api/v3/openapi.json" \
-        "https://petstore3.swagger.io/api/v3/openapi.yaml"; do
+        "https://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.json" \
+        "https://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.yaml"; do
         remove_generated_cs_files
 
         start_refitter \
