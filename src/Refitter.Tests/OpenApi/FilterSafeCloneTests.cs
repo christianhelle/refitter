@@ -44,6 +44,17 @@ public class FilterSafeCloneTests
     }
 
     [TestMethod]
+    public async Task Rejection_Message_Does_Not_Expose_Reference_Secrets()
+    {
+        var document = CreateDocumentWithExternalSchema("https://[::1]/schema.json?token=SECRET");
+
+        var act = () => RefitDocumentFilter.FilterByTags(document, ["Probe"]);
+
+        var exception = act.Should().Throw<ReferenceResolutionException>().Which;
+        exception.Message.Should().NotContain("SECRET");
+    }
+
+    [TestMethod]
     public async Task FilterByPath_Rejects_An_Existing_Local_File_Reference()
     {
         var directory = Path.Combine(Path.GetTempPath(), "refitter-" + Guid.NewGuid().ToString("N"));
