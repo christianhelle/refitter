@@ -8,7 +8,7 @@ namespace Refitter.Core;
 /// the document URL, so the first request is not restricted. Every later hop is chosen by the server. The policy
 /// performs no DNS lookup and rejects any destination that changes host before a request is sent, preventing
 /// DNS rebinding. Same-origin hops and a standard HTTP-to-HTTPS upgrade of a public IP literal host are allowed;
-/// loopback and private destinations are rejected. See GHSA-95rf-f5fv-5v43.
+/// origin-changing loopback and private destinations are rejected. See GHSA-95rf-f5fv-5v43.
 /// </summary>
 internal static class RemoteRedirectPolicy
 {
