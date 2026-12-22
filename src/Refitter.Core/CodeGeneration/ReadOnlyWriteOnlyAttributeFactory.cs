@@ -30,6 +30,11 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersi
             yield break;
         }
 
+        // NJsonSchema already emits DateFormatConverter for date properties, and a second JsonConverter
+        // attribute does not compile. Pre-10 compatibility cannot compose the direction converter with it.
+        if (jsonLibraryVersion < DirectionalIgnoreVersion && property.IsDate)
+            yield break;
+
         var propertyType = property.Type.TrimEnd('?');
         if (isReadOnly)
         {
