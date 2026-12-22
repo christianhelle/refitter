@@ -61,13 +61,13 @@ internal static class OpenApiDocumentReader
         var fullPath = Path.GetFullPath(openApiPath);
         if (File.Exists(fullPath) && (File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
             throw InputDocumentLinkBlocked(fullPath);
-        if (HasLinkedParentDirectory(fullPath))
-            throw InputDocumentLinkBlocked(fullPath);
 
         // The directory identity is captured once, before the root is read, so a directory swapped for a
         // link to another location while references are being read cannot change what "inside" means
         var rootDirectory = Path.GetDirectoryName(fullPath);
         var rootIdentity = string.IsNullOrEmpty(rootDirectory) ? null : ConfinedFile.CaptureRoot(rootDirectory);
+        if (HasLinkedParentDirectory(fullPath))
+            throw InputDocumentLinkBlocked(fullPath);
         content ??= ReadRootFile(openApiPath, fullPath, rootIdentity);
         var root = await reading.ReadLocalRootAsync(fullPath, content, rootIdentity).ConfigureAwait(false);
         return reading.ToSet(fullPath, root);
@@ -76,7 +76,8 @@ internal static class OpenApiDocumentReader
     /// <summary>
     /// Determines whether a directory between the input document and the filesystem root is a symbolic link.
     /// A bundle can ship a directory link whose target is outside the submitted tree; because the final file
-    /// is regular, the final-component check alone would accept that document. See GHSA-fjx7-vrmh-7wgg.
+    /// is regular, the final-component check alone would accept that document. Well-known OS aliases such as
+    /// macOS /tmp and /var are trusted and skipped. See GHSA-fjx7-vrmh-7wgg.
     /// </summary>
     private static bool HasLinkedParentDirectory(string fullPath)
     {
@@ -84,7 +85,8 @@ internal static class OpenApiDocumentReader
         while (!string.IsNullOrEmpty(directory))
         {
             if (Directory.Exists(directory) &&
-                (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0 &&
+                !IsTrustedSystemAlias(directory))
             {
                 return true;
             }
@@ -97,6 +99,16 @@ internal static class OpenApiDocumentReader
         }
 
         return false;
+    }
+
+    private static bool IsTrustedSystemAlias(string path)
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            return false;
+
+        var normalized = Path.GetFullPath(path)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return normalized is "/tmp" or "/var" or "/etc";
     }
 
     /// <summary>
