@@ -82,12 +82,18 @@ internal static class OpenApiDocumentReader
     /// </summary>
     private static bool HasLinkedParentDirectory(string fullPath)
     {
-        var directory = Path.GetDirectoryName(fullPath);
-        while (!string.IsNullOrEmpty(directory))
+        var workingDirectory = Path.GetFullPath(Directory.GetCurrentDirectory())
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var directory = Path.GetDirectoryName(fullPath)?
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var stopAt = IsWithin(workingDirectory, fullPath) || string.Equals(directory, workingDirectory, PathComparison)
+            ? workingDirectory
+            : null;
+        while (!string.IsNullOrEmpty(directory) && !string.Equals(directory, stopAt, PathComparison))
         {
             if (Directory.Exists(directory) &&
                 (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0 &&
-                !IsTrustedSystemAlias(directory))
+                !IsTrustedSystemAlias(directory!))
             {
                 return true;
             }
@@ -110,7 +116,12 @@ internal static class OpenApiDocumentReader
 
         var normalized = Path.GetFullPath(path)
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        return normalized is "/tmp" or "/var" or "/etc";
+        var comparison = RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return normalized.Equals("/tmp", comparison) ||
+               normalized.Equals("/var", comparison) ||
+               normalized.Equals("/etc", comparison);
     }
 
     /// <summary>
