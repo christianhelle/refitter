@@ -129,24 +129,55 @@ public class CliFileWriter : IFileWriter
     }
 
     private static void CheckAliasedDescendant(
-        string current,
+        string directory,
         string physicalRoot,
         StringComparison comparison)
     {
-        while (!string.IsNullOrEmpty(current))
+        var rawRoot = Path.GetPathRoot(directory) ?? string.Empty;
+        var physical = rawRoot;
+        var raw = rawRoot;
+        var entered = string.Equals(physical, physicalRoot, comparison) ||
+                      IsUnder(physicalRoot, physical);
+        var pending = new Queue<string>(
+            directory.Substring(rawRoot.Length)
+                .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries));
+        var hops = 0;
+        while (pending.Count > 0)
         {
-            var physicalCurrent = ResolvePhysicalDirectory(current);
-            if (!string.Equals(physicalRoot, physicalCurrent, comparison) &&
-                !IsUnder(physicalRoot, physicalCurrent))
-                break;
+            var segment = pending.Dequeue();
+            if (segment == ".")
+                continue;
 
-            if (!IsTrustedSystemAlias(current))
-                ThrowIfLinkedDirectory(current);
+            if (segment == "..")
+            {
+                physical = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(physical)) ?? physical;
+                raw = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(raw)) ?? raw;
+                entered = entered || string.Equals(physical, physicalRoot, comparison) ||
+                          IsUnder(physicalRoot, physical);
+                continue;
+            }
 
-            var parent = Path.GetDirectoryName(current);
-            if (string.IsNullOrEmpty(parent))
-                break;
-            current = parent;
+            var nextRaw = Path.Combine(raw, segment);
+            var linkTarget = GetLinkTarget(nextRaw);
+            if (linkTarget != null)
+            {
+                var targetPhysical = ResolvePhysicalFrom(physical, linkTarget, ref hops);
+                var boundaryAlias = !entered &&
+                                    (string.Equals(targetPhysical, physicalRoot, comparison) ||
+                                     IsUnder(targetPhysical, physicalRoot));
+                if (!boundaryAlias && !IsTrustedSystemAlias(nextRaw))
+                    ThrowIfLinkedDirectory(nextRaw);
+
+                physical = targetPhysical;
+            }
+            else
+            {
+                physical = Path.Combine(physical, segment);
+            }
+
+            raw = nextRaw;
+            entered = entered || string.Equals(physical, physicalRoot, comparison) ||
+                      IsUnder(physicalRoot, physical);
         }
     }
 
@@ -154,26 +185,64 @@ public class CliFileWriter : IFileWriter
     {
         var fullPath = Path.GetFullPath(path);
         var root = Path.GetPathRoot(fullPath) ?? string.Empty;
-        var current = root;
-        var segments = fullPath.Substring(root.Length)
-            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
-        foreach (var segment in segments)
+        var hops = 0;
+        return ResolvePhysicalFrom(root, fullPath.Substring(root.Length), ref hops);
+    }
+
+    private static string ResolvePhysicalFrom(string baseDirectory, string relativePath, ref int hops)
+    {
+        string current;
+        string remaining;
+        if (Path.IsPathRooted(relativePath))
         {
-            var next = Path.Combine(current, segment);
-            if (Directory.Exists(next))
+            current = Path.GetPathRoot(relativePath) ?? string.Empty;
+            remaining = relativePath.Substring(current.Length);
+        }
+        else
+        {
+            current = baseDirectory;
+            remaining = relativePath;
+        }
+
+        var pending = new Queue<string>(
+            remaining.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries));
+        while (pending.Count > 0)
+        {
+            var segment = pending.Dequeue();
+            if (segment == ".")
+                continue;
+
+            if (segment == "..")
             {
-                var info = new DirectoryInfo(next);
-                if (info.LinkTarget != null && info.ResolveLinkTarget(true) is { } target)
-                {
-                    current = Path.TrimEndingDirectorySeparator(target.FullName);
-                    continue;
-                }
+                current = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(current)) ?? current;
+                continue;
+            }
+
+            var next = Path.Combine(current, segment);
+            var linkTarget = GetLinkTarget(next);
+            if (linkTarget != null)
+            {
+                if (++hops > 40)
+                    throw new InvalidOperationException($"Refusing to resolve '{next}': too many symbolic links.");
+
+                current = ResolvePhysicalFrom(current, linkTarget, ref hops);
+                continue;
             }
 
             current = next;
         }
 
         return current;
+    }
+
+    private static string? GetLinkTarget(string path)
+    {
+        var directory = new DirectoryInfo(path);
+        if (directory.LinkTarget != null)
+            return directory.LinkTarget;
+
+        var file = new FileInfo(path);
+        return file.LinkTarget;
     }
 
     [SuppressMessage("Major Code Smell", "S5443:Use a directory that is not publicly writable", Justification = "Only compares known OS alias paths; it does not use a temporary directory.")]
