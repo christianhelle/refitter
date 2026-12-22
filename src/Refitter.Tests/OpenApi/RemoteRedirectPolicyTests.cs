@@ -69,7 +69,7 @@ public class RemoteRedirectPolicyTests
             new Uri("https://attacker.example/spec.json"));
 
         await act.Should().ThrowAsync<ReferenceResolutionException>()
-            .WithMessage("*cross-origin*");
+            .WithMessage("*another host*");
     }
 
     [TestMethod]
@@ -78,6 +78,16 @@ public class RemoteRedirectPolicyTests
         var act = () => RemoteRedirectPolicy.EnsureAllowedAsync(
             new Uri("https://example.com/openapi"),
             new Uri("https://example.com/spec.json"));
+
+        await act.Should().NotThrowAsync();
+    }
+
+    [TestMethod]
+    public async Task Follows_A_Same_Host_Http_To_Https_Redirect()
+    {
+        var act = () => RemoteRedirectPolicy.EnsureAllowedAsync(
+            new Uri("http://example.com/openapi"),
+            new Uri("https://example.com:443/spec.json"));
 
         await act.Should().NotThrowAsync();
     }

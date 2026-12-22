@@ -6,9 +6,10 @@ namespace Refitter.Core;
 /// <summary>
 /// Decides whether a redirect returned while downloading a remote document may be followed. The caller chooses
 /// the document URL, so the first request is not restricted. Every later hop is chosen by the server, so only
-/// same-origin hops are followed: a cross-origin destination is resolved by the HTTP client at connect time,
-/// after any address check, so a server could use DNS rebinding to redirect Refitter into a loopback or
-/// private-network service. Same-origin hops keep the host the caller chose. See GHSA-95rf-f5fv-5v43.
+/// same-origin hops and a standard HTTP-to-HTTPS upgrade of the same host are followed. A destination on another
+/// host is resolved by the HTTP client at connect time, after any address check, so a server could use DNS
+/// rebinding to redirect Refitter into a loopback or private-network service. Same-host hops keep the hostname
+/// the caller chose. See GHSA-95rf-f5fv-5v43.
 /// </summary>
 internal static class RemoteRedirectPolicy
 {
@@ -35,7 +36,7 @@ internal static class RemoteRedirectPolicy
 
         // A same-origin hop stays on the host the caller chose, so it adds no reachability the caller did not
         // already have. Trailing-slash and default-document redirects therefore keep working
-        if (IsSameOrigin(current, destination))
+        if (IsSameOrigin(current, destination) || IsStandardHttpsUpgrade(current, destination))
         {
             return Task.CompletedTask;
         }
@@ -46,13 +47,23 @@ internal static class RemoteRedirectPolicy
             throw Blocked(destination, "the address is a loopback or private-network destination");
         }
 
-        throw Blocked(destination, "cross-origin redirects are not followed");
+        throw Blocked(destination, "redirects to another host are not followed");
     }
 
     internal static bool IsSameOrigin(Uri left, Uri right) =>
         string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase) &&
         string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase) &&
         left.Port == right.Port;
+
+    internal static bool IsSameHost(Uri left, Uri right) =>
+        string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsStandardHttpsUpgrade(Uri current, Uri destination) =>
+        IsSameHost(current, destination) &&
+        current.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+        destination.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
+        current.Port == 80 &&
+        destination.Port == 443;
 
     private static bool IsHttp(Uri uri) =>
         uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
@@ -122,5 +133,5 @@ internal static class RemoteRedirectPolicy
 
     private static ReferenceResolutionException Blocked(Uri destination, string reason) =>
         new($"The remote document redirected to \"{destination.Scheme}://{destination.Host}:{destination.Port}\", " +
-            $"but {reason}. Refitter only follows same-origin redirects.");
+            $"but {reason}. Refitter only follows same-host redirects.");
 }
