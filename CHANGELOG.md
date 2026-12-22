@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Disable additional properties on composed inline schemas ([#1492](https://github.com/christianhelle/refitter/pull/1492)) ([@christianhelle](https://github.com/christianhelle/))
 - Escape Markdown in generated XML documentation ([#1491](https://github.com/christianhelle/refitter/pull/1491)) ([@christianhelle](https://github.com/christianhelle/))
 - Bump YamlDotNet to patched 18.1.2 ([#1494](https://github.com/christianhelle/refitter/pull/1494)) ([@christianhelle](https://github.com/christianhelle/))
 - Update dotnet monorepo ([#1470](https://github.com/christianhelle/refitter/pull/1470)) (@renovate[bot])
