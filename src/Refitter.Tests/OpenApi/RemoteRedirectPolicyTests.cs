@@ -69,7 +69,7 @@ public class RemoteRedirectPolicyTests
             new Uri("https://attacker.example/spec.json"));
 
         await act.Should().ThrowAsync<ReferenceResolutionException>()
-            .WithMessage("*another host*");
+            .WithMessage("*change host*");
     }
 
     [TestMethod]
@@ -90,5 +90,27 @@ public class RemoteRedirectPolicyTests
             new Uri("https://example.com:443/spec.json"));
 
         await act.Should().NotThrowAsync();
+    }
+
+    [TestMethod]
+    public async Task Rejects_A_Loopback_Https_Upgrade()
+    {
+        var act = () => RemoteRedirectPolicy.EnsureAllowedAsync(
+            new Uri("http://127.0.0.1/openapi"),
+            new Uri("https://127.0.0.1/admin"));
+
+        await act.Should().ThrowAsync<ReferenceResolutionException>()
+            .WithMessage("*loopback*");
+    }
+
+    [TestMethod]
+    public async Task Rejects_A_Nonstandard_Scheme_Or_Port_Change()
+    {
+        var act = () => RemoteRedirectPolicy.EnsureAllowedAsync(
+            new Uri("http://example.com:8080/openapi"),
+            new Uri("https://example.com:8443/spec.json"));
+
+        await act.Should().ThrowAsync<ReferenceResolutionException>()
+            .WithMessage("*change host, port, or scheme*");
     }
 }

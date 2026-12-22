@@ -36,18 +36,22 @@ internal static class RemoteRedirectPolicy
 
         // A same-origin hop stays on the host the caller chose, so it adds no reachability the caller did not
         // already have. Trailing-slash and default-document redirects therefore keep working
-        if (IsSameOrigin(current, destination) || IsStandardHttpsUpgrade(current, destination))
+        if (IsSameOrigin(current, destination))
         {
             return Task.CompletedTask;
         }
 
-        if (IsRestrictedHost(destination.DnsSafeHost) ||
-            (IPAddress.TryParse(destination.DnsSafeHost, out var literal) && IsRestricted(literal)))
+        if (IsStandardHttpsUpgrade(current, destination) && !IsRestrictedDestination(destination))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (IsRestrictedDestination(destination))
         {
             throw Blocked(destination, "the address is a loopback or private-network destination");
         }
 
-        throw Blocked(destination, "redirects to another host are not followed");
+        throw Blocked(destination, "redirects that change host, port, or scheme are not followed");
     }
 
     internal static bool IsSameOrigin(Uri left, Uri right) =>
@@ -71,6 +75,10 @@ internal static class RemoteRedirectPolicy
     private static bool IsRestrictedHost(string host) =>
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
         host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRestrictedDestination(Uri destination) =>
+        IsRestrictedHost(destination.DnsSafeHost) ||
+        (IPAddress.TryParse(destination.DnsSafeHost, out var literal) && IsRestricted(literal));
 
     /// <summary>
     /// Determines whether <paramref name="address"/> is loopback, private, link-local, or otherwise reserved.
