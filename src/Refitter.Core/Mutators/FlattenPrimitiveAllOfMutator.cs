@@ -48,6 +48,31 @@ internal sealed class FlattenPrimitiveAllOfMutator : IOpenApiDocumentMutator
 
         schema.Type = inner.Type;
         schema.Format = inner.Format;
+        if (schema is JsonSchemaProperty property && inner is JsonSchemaProperty innerProperty)
+        {
+            property.IsReadOnly |= innerProperty.IsReadOnly;
+            property.IsWriteOnly |= innerProperty.IsWriteOnly;
+        }
+        else if (schema is JsonSchemaProperty directionalProperty)
+        {
+            directionalProperty.IsReadOnly |= IsTrue(inner, "readOnly");
+            directionalProperty.IsWriteOnly |= IsTrue(inner, "writeOnly");
+        }
+
+        if (schema is not JsonSchemaProperty)
+        {
+            if (IsTrue(inner, "readOnly"))
+            {
+                schema.ExtensionData ??= new Dictionary<string, object?>();
+                schema.ExtensionData!["readOnly"] = true;
+            }
+
+            if (IsTrue(inner, "writeOnly"))
+            {
+                schema.ExtensionData ??= new Dictionary<string, object?>();
+                schema.ExtensionData!["writeOnly"] = true;
+            }
+        }
 
         if (string.IsNullOrEmpty(schema.Description))
             schema.Description = inner.Description;
@@ -69,4 +94,13 @@ internal sealed class FlattenPrimitiveAllOfMutator : IOpenApiDocumentMutator
         type == JsonObjectType.Integer ||
         type == JsonObjectType.Number ||
         type == JsonObjectType.Boolean;
+
+    private static bool IsTrue(JsonSchema schema, string extension)
+    {
+        if (schema.ExtensionData == null || !schema.ExtensionData.TryGetValue(extension, out var value))
+            return false;
+
+        return value is true ||
+               (value is string text && string.Equals(text, "true", StringComparison.OrdinalIgnoreCase));
+    }
 }

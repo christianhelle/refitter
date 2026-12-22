@@ -123,7 +123,7 @@ public class RefitGenerator(
     public string Generate() =>
         UnicodeLineTerminatorSanitizer.Sanitize(
             MarkdownDocumentationSanitizer.EscapeGeneratedXmlDocumentation(
-                FormatSingleFile(RunPipeline(document, settings), settings)));
+                FormatSingleFile(RunPipeline(document, settings), settings, document)));
 
     /// <summary>
     /// Generates multiple files containing Refit interfaces and contracts.
@@ -162,7 +162,8 @@ public class RefitGenerator(
 
     private static string FormatSingleFile(
         GenerationResult result,
-        RefitGeneratorSettings settings)
+        RefitGeneratorSettings settings,
+        OpenApiDocument document)
     {
         var contracts = settings.GenerateClients
             ? RefitInterfaceImports
@@ -171,7 +172,6 @@ public class RefitGenerator(
                     result.Contracts,
                     (current, import) => current.Replace($"{import}.", string.Empty))
             : result.Contracts;
-
         var output = new StringBuilder()
             .AppendLine(
                 settings.GenerateClients
@@ -184,7 +184,10 @@ public class RefitGenerator(
             .ToString()
             .TrimEnd();
 
-        return ApplyContractTypeSuffix(output, settings);
+        var formatted = ApplyContractTypeSuffix(output, settings);
+        return settings.GenerateContracts
+            ? WithDirectionalConverters(formatted, settings, document)
+            : formatted;
     }
 
     private static IReadOnlyList<GeneratedCode> FormatMultipleFiles(
@@ -215,7 +218,16 @@ public class RefitGenerator(
                     result.DependencyInjectionCode));
         }
 
-        return ApplyContractTypeSuffix(generatedFiles, settings);
+        var suffixed = ApplyContractTypeSuffix(generatedFiles, settings);
+        if (!settings.GenerateContracts)
+            return suffixed;
+
+        return suffixed
+            .Select(
+                file => file.TypeName == TypenameConstants.Contracts
+                    ? file with { Content = WithDirectionalConverters(file.Content, settings, document) }
+                    : file)
+            .ToList();
     }
 
     private static string ApplyContractTypeSuffix(string content, INamingConfiguration naming)
@@ -240,5 +252,23 @@ public class RefitGenerator(
                     })
                 .ToList()
             : generatedFiles;
+    }
+
+    private static string WithDirectionalConverters(
+        string contracts,
+        RefitGeneratorSettings settings,
+        OpenApiDocument document)
+    {
+        var jsonLibraryVersion = settings.CodeGeneratorSettings?.JsonLibraryVersion ?? 8.0m;
+        if (jsonLibraryVersion >= 10.0m ||
+            string.IsNullOrWhiteSpace(contracts) ||
+            !ReadOnlyWriteOnlyAttributeFactory.HasDirectionalProperties(document))
+        {
+            return contracts;
+        }
+
+        var contractsNamespace = settings.ContractsNamespace ?? settings.Namespace;
+        return contracts.TrimEnd() + Environment.NewLine + Environment.NewLine +
+               ReadOnlyWriteOnlyAttributeFactory.CreateConverterSource(contractsNamespace);
     }
 }
