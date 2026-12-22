@@ -121,7 +121,9 @@ public class RefitGenerator(
     /// </summary>
     /// <returns>The generated code as a string.</returns>
     public string Generate() =>
-        UnicodeLineTerminatorSanitizer.Sanitize(FormatSingleFile(RunPipeline(document, settings), settings));
+        UnicodeLineTerminatorSanitizer.Sanitize(
+            MarkdownDocumentationSanitizer.EscapeGeneratedXmlDocumentation(
+                FormatSingleFile(RunPipeline(document, settings), settings)));
 
     /// <summary>
     /// Generates multiple files containing Refit interfaces and contracts.
@@ -130,7 +132,12 @@ public class RefitGenerator(
     public GeneratorOutput GenerateMultipleFiles() =>
         new(
             FormatMultipleFiles(RunPipeline(document, settings), settings, document)
-                .Select(f => f with { Content = UnicodeLineTerminatorSanitizer.Sanitize(f.Content) })
+                .Select(
+                    f => f with
+                    {
+                        Content = UnicodeLineTerminatorSanitizer.Sanitize(
+                            MarkdownDocumentationSanitizer.EscapeGeneratedXmlDocumentation(f.Content))
+                    })
                 .ToList());
 
     private static GenerationResult RunPipeline(
