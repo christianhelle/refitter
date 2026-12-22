@@ -5,9 +5,10 @@ namespace Refitter.Core;
 
 /// <summary>
 /// Decides whether a redirect returned while downloading a remote document may be followed. The caller chooses
-/// the document URL, so the first request is not restricted. Every later hop is chosen by the server, so a hop
-/// that leaves the current origin must resolve to a public address; otherwise a server could redirect Refitter
-/// into a loopback or private-network service.
+/// the document URL, so the first request is not restricted. Every later hop is chosen by the server. The policy
+/// performs no DNS lookup and rejects any destination that changes host before a request is sent, preventing
+/// DNS rebinding. Same-origin hops and a standard HTTP-to-HTTPS upgrade of a public IP literal host are allowed;
+/// origin-changing loopback and private destinations are rejected. See GHSA-95rf-f5fv-5v43.
 /// </summary>
 internal static class RemoteRedirectPolicy
 {
@@ -17,15 +18,17 @@ internal static class RemoteRedirectPolicy
     internal const int MaxRedirects = 5;
 
     /// <summary>
-    /// Rejects <paramref name="destination"/> when it leaves the origin of <paramref name="current"/> and is not
-    /// a public HTTP(S) destination, or when its resolved addresses include a restricted one.
+    /// Allows same-origin hops and standard HTTP-to-HTTPS upgrades of public IP literals; rejects all other
+    /// origin changes and loopback/private destinations.
     /// </summary>
     /// <exception cref="ReferenceResolutionException">The redirect destination is not allowed.</exception>
-    public static async Task EnsureAllowedAsync(
+    public static Task EnsureAllowedAsync(
         Uri current,
         Uri destination,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (!IsHttp(destination))
         {
             throw Blocked(destination, $"the address is not an http(s) URL");
@@ -35,25 +38,20 @@ internal static class RemoteRedirectPolicy
         // already have. Trailing-slash and default-document redirects therefore keep working
         if (IsSameOrigin(current, destination))
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        if (IsRestrictedHost(destination.DnsSafeHost))
+        if (IsStandardHttpsUpgrade(current, destination) && !IsRestrictedDestination(destination))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (IsRestrictedDestination(destination))
         {
             throw Blocked(destination, "the address is a loopback or private-network destination");
         }
 
-        var lookup = ResolveAsync(destination);
-        var completed = await Task.WhenAny(
-                lookup,
-                Task.Delay(Timeout.Infinite, cancellationToken))
-            .ConfigureAwait(false);
-
-        if (completed != lookup)
-            cancellationToken.ThrowIfCancellationRequested();
-
-        if ((await lookup.ConfigureAwait(false)).Any(IsRestricted))
-            throw Blocked(destination, "the address resolves to a loopback or private-network destination");
+        throw Blocked(destination, "redirects that change host, port, or scheme are not followed");
     }
 
     internal static bool IsSameOrigin(Uri left, Uri right) =>
@@ -61,30 +59,27 @@ internal static class RemoteRedirectPolicy
         string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase) &&
         left.Port == right.Port;
 
+    internal static bool IsSameHost(Uri left, Uri right) =>
+        string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsStandardHttpsUpgrade(Uri current, Uri destination) =>
+        IsSameHost(current, destination) &&
+        current.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+        destination.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
+        current.Port == 80 &&
+        destination.Port == 443 &&
+        IPAddress.TryParse(destination.DnsSafeHost, out _);
+
     private static bool IsHttp(Uri uri) =>
         uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps;
 
     private static bool IsRestrictedHost(string host) =>
-        host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-        host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
+        host.TrimEnd('.').Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+        host.TrimEnd('.').EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
 
-    private static async Task<IPAddress[]> ResolveAsync(Uri uri)
-    {
-        if (IPAddress.TryParse(uri.DnsSafeHost, out var literal))
-        {
-            return [literal];
-        }
-
-        try
-        {
-            return await Dns.GetHostAddressesAsync(uri.DnsSafeHost).ConfigureAwait(false);
-        }
-        catch (SocketException)
-        {
-            // A name that does not resolve cannot be connected to, so the download itself will report it
-            return [];
-        }
-    }
+    private static bool IsRestrictedDestination(Uri destination) =>
+        IsRestrictedHost(destination.DnsSafeHost) ||
+        (IPAddress.TryParse(destination.DnsSafeHost, out var literal) && IsRestricted(literal));
 
     /// <summary>
     /// Determines whether <paramref name="address"/> is loopback, private, link-local, or otherwise reserved.
@@ -147,5 +142,5 @@ internal static class RemoteRedirectPolicy
 
     private static ReferenceResolutionException Blocked(Uri destination, string reason) =>
         new($"The remote document redirected to \"{destination.Scheme}://{destination.Host}:{destination.Port}\", " +
-            $"but {reason}. Refitter only follows redirects to public HTTP(S) destinations.");
+            $"but {reason}. Refitter only follows same-host redirects.");
 }
