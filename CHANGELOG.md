@@ -3,6 +3,8 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Reject external references while cloning a filtered document ([#1498](https://github.com/christianhelle/refitter/pull/1498)) ([@christianhelle](https://github.com/christianhelle/))
+- Reject root OpenAPI documents below a linked parent directory ([#1495](https://github.com/christianhelle/refitter/pull/1495)) ([@christianhelle](https://github.com/christianhelle/))
 - Check every existing ancestor of an output path outside the working directory ([#1496](https://github.com/christianhelle/refitter/pull/1496)) ([@christianhelle](https://github.com/christianhelle/))
 - Preserve explicit empty operation security when filtering documents ([#1497](https://github.com/christianhelle/refitter/pull/1497)) ([@christianhelle](https://github.com/christianhelle/))
 - Disable additional properties on composed inline schemas ([#1492](https://github.com/christianhelle/refitter/pull/1492)) ([@christianhelle](https://github.com/christianhelle/))
