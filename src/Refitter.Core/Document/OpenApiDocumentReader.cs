@@ -93,16 +93,16 @@ internal static class OpenApiDocumentReader
         var workingIdentity = ConfinedFile.CaptureRoot(workingDirectory);
         while (!string.IsNullOrEmpty(directory))
         {
-            if (workingIdentity != null &&
-                string.Equals(ConfinedFile.CaptureRoot(directory!), workingIdentity, StringComparison.Ordinal))
-                break;
-
             if (Directory.Exists(directory) &&
                 (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0 &&
                 !IsTrustedSystemAlias(directory!))
             {
                 return true;
             }
+
+            if (workingIdentity != null &&
+                string.Equals(ConfinedFile.CaptureRoot(directory!), workingIdentity, StringComparison.Ordinal))
+                break;
 
             var parent = Path.GetDirectoryName(directory);
             if (string.Equals(parent, directory, PathComparison))
