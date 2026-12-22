@@ -48,10 +48,11 @@ internal sealed class DocumentEquivalenceComparer
                 token["security"] = new JArray();
             if (value is NSwag.OpenApiPathItem pathItem)
             {
+                var operationsToken = token["paths"]?["/_"] as JObject;
                 foreach (var operation in pathItem)
                 {
                     if (operation.Value?.Security is { Count: 0 } &&
-                        token[operation.Key] is JObject operationToken)
+                        operationsToken?[operation.Key] is JObject operationToken)
                     {
                         operationToken["security"] = new JArray();
                     }
