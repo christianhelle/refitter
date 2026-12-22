@@ -357,6 +357,38 @@ public class CliFileWriterTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
+    public async Task WriteAsync_Refuses_Symlinked_Ancestor_Outside_Working_Directory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "refitter-" + Guid.NewGuid().ToString("N"));
+        var work = Path.Combine(root, "work");
+        var bundle = Path.Combine(root, "bundle");
+        var victim = Path.Combine(root, "victim");
+        Directory.CreateDirectory(work);
+        Directory.CreateDirectory(bundle);
+        Directory.CreateDirectory(victim);
+        var previous = Directory.GetCurrentDirectory();
+        try
+        {
+            var redirect = Path.Combine(bundle, "redirect");
+            CreateDirectoryLink(redirect, victim);
+            Directory.SetCurrentDirectory(work);
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+            var output = Path.Combine(redirect, "Generated", "Output.cs");
+
+            Func<Task> act = () => writer.WriteAsync(new PlannedFile(output, "// injected"), default);
+
+            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*symbolic link*");
+            Directory.GetFileSystemEntries(victim).Should().BeEmpty();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void IsUnder_Treats_Filesystem_Root_Descendants_As_Inside()
     {
         if (OperatingSystem.IsWindows())
