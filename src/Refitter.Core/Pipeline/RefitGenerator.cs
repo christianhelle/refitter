@@ -172,9 +172,6 @@ public class RefitGenerator(
                     result.Contracts,
                     (current, import) => current.Replace($"{import}.", string.Empty))
             : result.Contracts;
-        if (settings.GenerateContracts)
-            contracts = WithDirectionalConverters(contracts, settings, document);
-
         var output = new StringBuilder()
             .AppendLine(
                 settings.GenerateClients
@@ -187,7 +184,10 @@ public class RefitGenerator(
             .ToString()
             .TrimEnd();
 
-        return ApplyContractTypeSuffix(output, settings);
+        var formatted = ApplyContractTypeSuffix(output, settings);
+        return settings.GenerateContracts
+            ? WithDirectionalConverters(formatted, settings, document)
+            : formatted;
     }
 
     private static IReadOnlyList<GeneratedCode> FormatMultipleFiles(
@@ -218,7 +218,16 @@ public class RefitGenerator(
                     result.DependencyInjectionCode));
         }
 
-        return ApplyContractTypeSuffix(generatedFiles, settings);
+        var suffixed = ApplyContractTypeSuffix(generatedFiles, settings);
+        if (!settings.GenerateContracts)
+            return suffixed;
+
+        return suffixed
+            .Select(
+                file => file.TypeName == TypenameConstants.Contracts
+                    ? file with { Content = WithDirectionalConverters(file.Content, settings, document) }
+                    : file)
+            .ToList();
     }
 
     private static string ApplyContractTypeSuffix(string content, INamingConfiguration naming)

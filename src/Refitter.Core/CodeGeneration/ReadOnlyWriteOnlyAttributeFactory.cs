@@ -63,22 +63,31 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersi
             internal sealed class RefitterReadOnlyJsonConverter<T> : global::System.Text.Json.Serialization.JsonConverter<T>
             {
                 public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-                    => global::System.Text.Json.JsonSerializer.Deserialize<T>(ref reader, options)!;
+                    => global::System.Text.Json.JsonSerializer.Deserialize(ref reader, GetTypeInfo(options))!;
 
                 public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options)
-                    => global::System.Text.Json.JsonSerializer.Serialize(writer, default(T), options);
+                    => global::System.Text.Json.JsonSerializer.Serialize(writer, default(T), GetTypeInfo(options));
+
+                private static global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> GetTypeInfo(global::System.Text.Json.JsonSerializerOptions options)
+                    => options.GetTypeInfo(typeof(T)) as global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>
+                       ?? throw new global::System.InvalidOperationException("Missing JSON type metadata for converter.");
             }
 
             internal sealed class RefitterWriteOnlyJsonConverter<T> : global::System.Text.Json.Serialization.JsonConverter<T>
             {
                 public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
                 {
-                    reader.Skip();
+                    if (!reader.TrySkip())
+                        throw new global::System.Text.Json.JsonException("Unable to skip write-only JSON value.");
                     return default!;
                 }
 
                 public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options)
-                    => global::System.Text.Json.JsonSerializer.Serialize(writer, value, options);
+                    => global::System.Text.Json.JsonSerializer.Serialize(writer, value, GetTypeInfo(options));
+
+                private static global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> GetTypeInfo(global::System.Text.Json.JsonSerializerOptions options)
+                    => options.GetTypeInfo(typeof(T)) as global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>
+                       ?? throw new global::System.InvalidOperationException("Missing JSON type metadata for converter.");
             }
         }
         """;
