@@ -5,11 +5,10 @@ namespace Refitter.Core;
 
 /// <summary>
 /// Decides whether a redirect returned while downloading a remote document may be followed. The caller chooses
-/// the document URL, so the first request is not restricted. Every later hop is chosen by the server, so only
-/// same-origin hops and a standard HTTP-to-HTTPS upgrade of the same host are followed. A destination on another
-/// host is resolved by the HTTP client at connect time, after any address check, so a server could use DNS
-/// rebinding to redirect Refitter into a loopback or private-network service. Same-host hops keep the hostname
-/// the caller chose. See GHSA-95rf-f5fv-5v43.
+/// the document URL, so the first request is not restricted. Every later hop is chosen by the server. The policy
+/// performs no DNS lookup and rejects any destination that changes host before a request is sent, preventing
+/// DNS rebinding. Same-origin hops and a standard HTTP-to-HTTPS upgrade of a public IP literal host are allowed;
+/// loopback and private destinations are rejected. See GHSA-95rf-f5fv-5v43.
 /// </summary>
 internal static class RemoteRedirectPolicy
 {
@@ -19,7 +18,8 @@ internal static class RemoteRedirectPolicy
     internal const int MaxRedirects = 5;
 
     /// <summary>
-    /// Rejects <paramref name="destination"/> when it leaves the origin of <paramref name="current"/>.
+    /// Allows same-origin hops and standard HTTP-to-HTTPS upgrades of public IP literals; rejects all other
+    /// origin changes and loopback/private destinations.
     /// </summary>
     /// <exception cref="ReferenceResolutionException">The redirect destination is not allowed.</exception>
     public static Task EnsureAllowedAsync(
