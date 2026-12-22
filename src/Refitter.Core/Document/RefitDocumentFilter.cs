@@ -85,6 +85,9 @@ public static class RefitDocumentFilter
         var emptySecurityOverrides = new List<(string Path, string Method)>();
         foreach (var path in document.Paths)
         {
+            if (path.Value == null)
+                continue;
+
             foreach (var method in path.Value)
             {
                 if (method.Value?.Security is { Count: 0 })

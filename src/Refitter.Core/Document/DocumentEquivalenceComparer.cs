@@ -43,7 +43,11 @@ internal sealed class DocumentEquivalenceComparer
     {
         try
         {
-            return NormalizeJsonToken(JToken.Parse(CreateOpenApiJson(value)));
+            var token = NormalizeJsonToken(JToken.Parse(CreateOpenApiJson(value)));
+            if (value is NSwag.OpenApiOperation { Security: { Count: 0 } })
+                token["security"] = new JArray();
+
+            return token;
         }
         catch when (value is JsonSchema schema)
         {
