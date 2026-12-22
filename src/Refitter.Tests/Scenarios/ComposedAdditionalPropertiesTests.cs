@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using NSwag;
 using Refitter.Core;
+using Refitter.Tests.Build;
 using Refitter.Tests.TestUtilities;
 
 namespace Refitter.Tests.Scenarios;
@@ -75,5 +76,104 @@ public class ComposedAdditionalPropertiesTests
 
         document.Components.Schemas["Payload"].ActualSchema.AllOf.First()
             .ActualSchema.AllowAdditionalProperties.Should().BeFalse();
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task Keeps_Schema_Valued_Additional_Properties_While_Closing_Defaults()
+    {
+        const string spec = """
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "Explicit", "version": "1.0.0" },
+              "paths": {
+                "/labels": {
+                  "get": {
+                    "operationId": "GetLabels",
+                    "responses": {
+                      "200": {
+                        "description": "ok",
+                        "content": {
+                          "application/json": { "schema": { "$ref": "#/components/schemas/Labels" } }
+                        }
+                      }
+                    }
+                  }
+                },
+                "/payload": {
+                  "get": {
+                    "operationId": "GetPayload",
+                    "responses": {
+                      "200": {
+                        "description": "ok",
+                        "content": {
+                          "application/json": { "schema": { "$ref": "#/components/schemas/Payload" } }
+                        }
+                      }
+                    }
+                  }
+                },
+                "/plain": {
+                  "get": {
+                    "operationId": "GetPlain",
+                    "responses": {
+                      "200": {
+                        "description": "ok",
+                        "content": {
+                          "application/json": { "schema": { "$ref": "#/components/schemas/Plain" } }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "components": {
+                "schemas": {
+                  "Labels": {
+                    "type": "object",
+                    "properties": { "name": { "type": "string" } },
+                    "additionalProperties": { "type": "string" }
+                  },
+                  "Payload": {
+                    "allOf": [
+                      {
+                        "type": "object",
+                        "properties": { "declared": { "type": "string" } },
+                        "additionalProperties": { "type": "string" }
+                      }
+                    ]
+                  },
+                  "Plain": {
+                    "type": "object",
+                    "properties": { "value": { "type": "string" } }
+                  }
+                }
+              }
+            }
+            """;
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerJsonFile(spec);
+        var settings = new RefitGeneratorSettings
+        {
+            OpenApiPath = swaggerFile,
+            GenerateDefaultAdditionalProperties = false
+        };
+        var generator = await RefitGenerator.CreateAsync(settings);
+
+        var generatedCode = generator.Generate();
+
+        var labels = Section(generatedCode, "class Labels");
+        labels.Should().Contain("AdditionalProperties");
+        var composed = Section(generatedCode, "class Anonymous");
+        composed.Should().Contain("AdditionalProperties");
+        Section(generatedCode, "class Plain").Should().NotContain("AdditionalProperties");
+        BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
+    }
+
+    private static string Section(string code, string marker)
+    {
+        var start = code.IndexOf(marker, StringComparison.Ordinal);
+        start.Should().BeGreaterThanOrEqualTo(0);
+        var end = code.IndexOf("class ", start + marker.Length, StringComparison.Ordinal);
+        return end < 0 ? code.Substring(start) : code.Substring(start, end - start);
     }
 }
