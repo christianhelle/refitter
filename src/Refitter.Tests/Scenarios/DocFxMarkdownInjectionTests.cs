@@ -339,6 +339,19 @@ public class DocFxMarkdownInjectionTests
     }
 
     [TestMethod]
+    public void Final_Pass_Only_Touches_Documentation_Comments_And_Preserves_Crlf()
+    {
+        const string code =
+            "var literal = \"\"\"\n/// [literal]\n\"\"\";\r\n/// [doc]\r\npublic class C { }\r\n";
+
+        var escaped = MarkdownDocumentationSanitizer.EscapeGeneratedXmlDocumentation(code);
+
+        escaped.Should().Contain("\"\"\"\n/// [literal]\n\"\"\";");
+        escaped.Should().Contain("/// \\[doc]\r\npublic class C { }\r\n");
+        escaped.Should().NotContain("\n\npublic class C");
+    }
+
+    [TestMethod]
     public async Task Plain_Description_Text_Is_Kept()
     {
         var generatedCode = await GenerateCode();
