@@ -199,7 +199,7 @@ public class RefitGenerator(
 
         if (settings.GenerateContracts)
         {
-            generatedFiles.Add(new(TypenameConstants.Contracts, WithDirectionalConverters(result.Contracts, settings, document)));
+            generatedFiles.Add(new(TypenameConstants.Contracts, result.Contracts));
         }
 
         if (!string.IsNullOrWhiteSpace(result.SerializerContext))
