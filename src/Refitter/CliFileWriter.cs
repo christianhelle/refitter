@@ -83,6 +83,15 @@ public class CliFileWriter : IFileWriter
         var current = Path.TrimEndingDirectorySeparator(directory);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
+        var physicalRoot = ResolvePhysicalDirectory(root);
+        var physicalCurrent = ResolvePhysicalDirectory(current);
+        if (string.Equals(physicalRoot, physicalCurrent, comparison) ||
+            IsUnder(physicalRoot, physicalCurrent))
+        {
+            CheckAliasedDescendant(current, physicalRoot, physicalCurrent);
+            return;
+        }
+
         if (!string.Equals(root, current, comparison) && !IsUnder(root, current))
         {
             CheckAllAncestors(current, comparison);
@@ -117,6 +126,52 @@ public class CliFileWriter : IFileWriter
 
             current = parent;
         }
+    }
+
+    private static void CheckAliasedDescendant(
+        string current,
+        string physicalRoot,
+        string physicalCurrent)
+    {
+        var relative = physicalCurrent.Substring(physicalRoot.Length)
+            .Trim(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var levels = relative.Length == 0
+            ? 0
+            : relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries).Length;
+        for (var i = 0; i < levels && !string.IsNullOrEmpty(current); i++)
+        {
+            ThrowIfLinkedDirectory(current);
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent))
+                break;
+            current = parent;
+        }
+    }
+
+    private static string ResolvePhysicalDirectory(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(fullPath) ?? string.Empty;
+        var current = root;
+        var segments = fullPath.Substring(root.Length)
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        foreach (var segment in segments)
+        {
+            var next = Path.Combine(current, segment);
+            if (Directory.Exists(next))
+            {
+                var info = new DirectoryInfo(next);
+                if (info.LinkTarget != null && info.ResolveLinkTarget(true) is { } target)
+                {
+                    current = Path.TrimEndingDirectorySeparator(target.FullName);
+                    continue;
+                }
+            }
+
+            current = next;
+        }
+
+        return current;
     }
 
     [SuppressMessage("Major Code Smell", "S5443:Use a directory that is not publicly writable", Justification = "Only compares known OS alias paths; it does not use a temporary directory.")]

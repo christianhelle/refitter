@@ -417,6 +417,34 @@ public class CliFileWriterTests
 
     [TestMethod]
     [DoNotParallelize]
+    public async Task WriteAsync_Allows_Absolute_Output_Through_An_Alias_Of_The_Working_Directory()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "CliFileWriterTests", Guid.NewGuid().ToString("N"));
+        var real = Path.Combine(root, "real");
+        var work = Path.Combine(real, "work");
+        var previous = Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(work);
+        try
+        {
+            var link = Path.Combine(root, "link");
+            CreateDirectoryLink(link, real);
+            Directory.SetCurrentDirectory(work);
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+            var output = Path.Combine(link, "work", "Generated", "Output.cs");
+
+            await writer.WriteAsync(new PlannedFile(output, "// ok"), default);
+
+            File.Exists(Path.Combine(work, "Generated", "Output.cs")).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
     public async Task WriteAsync_Allows_Output_Beneath_A_Trusted_System_Alias()
     {
         if (!Directory.Exists("/tmp"))
