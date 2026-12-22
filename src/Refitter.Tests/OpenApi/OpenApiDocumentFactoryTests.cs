@@ -11,7 +11,7 @@ public class OpenApiDocumentFactoryTests
 {
     [TestMethod]
     [DataRow("https://developers.intellihr.io/docs/v1/swagger.json")] // GZIP encoded
-    [DataRow("http://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.json")]
+    [DataRow("https://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.json")]
     public async Task Create_From_Uri_Returns_NotNull(string url)
     {
         var settings = new RefitGeneratorSettings { OpenApiPath = url };
@@ -244,11 +244,11 @@ paths:
     }
 
     [TestMethod]
-    [DataRow("https://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.json")]
-    [DataRow("http://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.json")]
-    public async Task Create_From_Http_Url_Returns_NotNull(string url)
+    public async Task Create_From_Http_Url_Returns_NotNull()
     {
-        var document = await OpenApiDocumentFactory.CreateAsync(url);
+        await using var server = new LocalHttpServer(
+            EmbeddedResources.GetSwaggerPetstore(SampleOpenSpecifications.SwaggerPetstoreJsonV3));
+        var document = await OpenApiDocumentFactory.CreateAsync(server.Url);
         document.Should().NotBeNull();
     }
 
@@ -278,8 +278,9 @@ paths:
     [TestMethod]
     public async Task IsHttp_Detects_Http_Protocol()
     {
-        var document = await OpenApiDocumentFactory.CreateAsync(
-            "http://raw.githubusercontent.com/christianhelle/refitter/main/test/OpenAPI/v3.0/petstore.json");
+        await using var server = new LocalHttpServer(
+            EmbeddedResources.GetSwaggerPetstore(SampleOpenSpecifications.SwaggerPetstoreJsonV3));
+        var document = await OpenApiDocumentFactory.CreateAsync(server.Url);
         document.Should().NotBeNull();
     }
 
