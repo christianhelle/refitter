@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using AwesomeAssertions;
 using Refitter.Core;
 using Refitter.Tests.TestUtilities;
@@ -61,10 +60,20 @@ public class DocFxMarkdownInjectionTests
                   description: Ordinary property
                 mode:
                   $ref: '#/components/schemas/Mode'
+                refNote:
+                  $ref: '#/components/schemas/Described'
+                  description: "[!INCLUDE [reference property](../../../docfx-reference-property.md)]"
+            Described:
+              type: object
+              properties:
+                value: { type: string }
             Mode:
               type: string
               description: "[!INCLUDE [enum include](../../../docfx-enum.md)]"
               enum: [on, off]
+              x-enumDescriptions:
+                - "[!INCLUDE [enum member](../../../docfx-enum-member.md)]"
+                - "[link](javascript:alert('enum'))"
         """;
 
     [TestMethod]
@@ -72,9 +81,95 @@ public class DocFxMarkdownInjectionTests
     {
         var generatedCode = await GenerateCode();
 
-        Regex.IsMatch(generatedCode, @"///\s+\[").Should().BeFalse(
+        HasUnescapedMarkdownOpener(generatedCode).Should().BeFalse(
             "generated XML documentation must escape Markdown link and DocFX include openers");
         generatedCode.Should().Contain(@"\[!INCLUDE");
+        generatedCode.Should().Contain(@"\[!INCLUDE \[reference property");
+    }
+
+    [TestMethod]
+    public async Task Escapes_Enum_Member_Descriptions_In_Extension_Data()
+    {
+        var document = await NSwag.OpenApiDocument.FromJsonAsync("""
+            {
+              "openapi": "3.0.1",
+              "info": { "title": "Test", "version": "1.0" },
+              "paths": {},
+              "components": {
+                "schemas": {
+                  "Mode": {
+                    "type": "string",
+                    "enum": ["on", "off"],
+                    "x-enumDescriptions": [
+                      "[!INCLUDE [enum member](../../../docfx-enum-member.md)]",
+                      "[link](javascript:alert(1))"
+                    ]
+                  }
+                }
+              }
+            }
+            """);
+
+        new MarkdownDocumentationMutator().Mutate(document);
+
+        document.Components.Schemas["Mode"].ActualSchema.EnumerationDescriptions
+            .Should().Equal(
+            @"\[!INCLUDE \[enum member](../../../docfx-enum-member.md)]",
+            @"\[link](javascript:alert(1))");
+    }
+
+    [TestMethod]
+    public async Task ByTag_Interface_Documentation_Escapes_Tag_Description_Markdown()
+    {
+        var generatedCode = await GenerateCode(settings => settings.MultipleInterfaces = MultipleInterfaces.ByTag);
+
+        HasUnescapedMarkdownOpener(generatedCode).Should().BeFalse();
+        generatedCode.Should().Contain(@"\[!INCLUDE \[tag include");
+        generatedCode.Should().Contain(@"\[click](javascript:");
+    }
+
+    [TestMethod]
+    public async Task Control_Character_Removal_Does_Not_Leave_An_Active_Markdown_Link()
+    {
+        const string spec = """
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "Control", "version": "1.0.0" },
+              "paths": {
+                "/payload": {
+                  "get": {
+                    "operationId": "GetPayload",
+                    "responses": {
+                      "200": {
+                        "description": "ok",
+                        "content": {
+                          "application/json": { "schema": { "$ref": "#/components/schemas/Payload" } }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "components": {
+                "schemas": {
+                  "Payload": {
+                    "type": "object",
+                    "description": "\\\u0001[click](javascript:alert(1))",
+                    "properties": { "value": { "type": "string" } }
+                  }
+                }
+              }
+            }
+            """;
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerJsonFile(spec);
+        var settings = new RefitGeneratorSettings { OpenApiPath = swaggerFile };
+        var generator = await RefitGenerator.CreateAsync(settings);
+
+        var generatedCode = generator.Generate();
+
+        HasUnescapedMarkdownOpener(generatedCode).Should().BeFalse();
+        generatedCode.Should().NotContain("\u0001");
+        generatedCode.Should().Contain(@"\[click](javascript:");
     }
 
     [TestMethod]
@@ -95,11 +190,39 @@ public class DocFxMarkdownInjectionTests
         generatedCode.Should().Contain("Ordinary property");
     }
 
-    private static async Task<string> GenerateCode()
+    private static async Task<string> GenerateCode(Action<RefitGeneratorSettings>? configure = null)
     {
         var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(OpenApiSpec);
         var settings = new RefitGeneratorSettings { OpenApiPath = swaggerFile };
+        configure?.Invoke(settings);
         var generator = await RefitGenerator.CreateAsync(settings);
         return generator.Generate();
+    }
+
+    private static bool HasUnescapedMarkdownOpener(string code)
+    {
+        foreach (var line in code.Split('\n'))
+        {
+            var trimmed = line.TrimStart();
+            if (!trimmed.StartsWith("///", StringComparison.Ordinal))
+                continue;
+
+            var backslashes = 0;
+            foreach (var character in trimmed)
+            {
+                if (character == '\\')
+                {
+                    backslashes++;
+                    continue;
+                }
+
+                if (character == '[' && backslashes % 2 == 0)
+                    return true;
+
+                backslashes = 0;
+            }
+        }
+
+        return false;
     }
 }
