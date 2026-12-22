@@ -46,7 +46,26 @@ public class DocFxMarkdownInjectionTests
               responses:
                 '200':
                   description: ok
+          /refbody:
+            post:
+              tags: [Probe]
+              operationId: RefBody
+              requestBody:
+                $ref: '#/components/requestBodies/ProbeBody'
+              responses:
+                '204':
+                  description: ok
         components:
+          requestBodies:
+            ProbeBody:
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      bodyNote:
+                        type: string
+                        description: "[!INCLUDE [referenced body](../../../docfx-body.md)]"
           schemas:
             Payload:
               type: object
@@ -85,6 +104,7 @@ public class DocFxMarkdownInjectionTests
             "generated XML documentation must escape Markdown link and DocFX include openers");
         generatedCode.Should().Contain(@"\[!INCLUDE");
         generatedCode.Should().Contain(@"\[!INCLUDE \[reference property");
+        generatedCode.Should().Contain(@"\[!INCLUDE \[referenced body");
     }
 
     [TestMethod]
@@ -170,6 +190,143 @@ public class DocFxMarkdownInjectionTests
         HasUnescapedMarkdownOpener(generatedCode).Should().BeFalse();
         generatedCode.Should().NotContain("\u0001");
         generatedCode.Should().Contain(@"\[click](javascript:");
+    }
+
+    [TestMethod]
+    public async Task Namespace_Shortening_Does_Not_Reenable_Markdown_In_Documentation()
+    {
+        const string spec = """
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "Namespace", "version": "1.0.0" },
+              "paths": {
+                "/payload": {
+                  "get": {
+                    "operationId": "GetPayload",
+                    "responses": {
+                      "200": {
+                        "description": "ok",
+                        "content": {
+                          "application/json": { "schema": { "$ref": "#/components/schemas/Payload" } }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "components": {
+                "schemas": {
+                  "Payload": {
+                    "type": "object",
+                    "description": "\\Refit.[click](javascript:alert(1))",
+                    "properties": { "value": { "type": "string" } }
+                  }
+                }
+              }
+            }
+            """;
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerJsonFile(spec);
+        var settings = new RefitGeneratorSettings { OpenApiPath = swaggerFile };
+        var generator = await RefitGenerator.CreateAsync(settings);
+
+        var generatedCode = generator.Generate();
+
+        HasUnescapedMarkdownOpener(generatedCode).Should().BeFalse();
+        generatedCode.Should().Contain(@"\[click](javascript:");
+    }
+
+    [TestMethod]
+    public async Task Lone_Carriage_Return_Does_Not_Reenable_Markdown_After_Escaping()
+    {
+        const string spec = """
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "Carriage", "version": "1.0.0" },
+              "paths": {
+                "/payload": {
+                  "get": {
+                    "operationId": "GetPayload",
+                    "responses": {
+                      "200": {
+                        "description": "ok",
+                        "content": {
+                          "application/json": { "schema": { "$ref": "#/components/schemas/Payload" } }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "components": {
+                "schemas": {
+                  "Payload": {
+                    "type": "object",
+                    "description": "\\\r[click](javascript:alert(1))",
+                    "properties": { "value": { "type": "string" } }
+                  }
+                }
+              }
+            }
+            """;
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerJsonFile(spec);
+        var settings = new RefitGeneratorSettings { OpenApiPath = swaggerFile };
+        var generator = await RefitGenerator.CreateAsync(settings);
+
+        var generatedCode = generator.Generate();
+
+        HasUnescapedMarkdownOpener(generatedCode).Should().BeFalse();
+        generatedCode.Should().Contain(@"\[click](javascript:");
+    }
+
+    [TestMethod]
+    public async Task Multipart_Form_Property_Descriptions_Are_Escaped_After_Decoding()
+    {
+        const string spec = """
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "Multipart", "version": "1.0.0" },
+              "paths": {
+                "/upload": {
+                  "post": {
+                    "operationId": "Upload",
+                    "requestBody": {
+                      "content": {
+                        "multipart/form-data": {
+                          "schema": {
+                            "type": "object",
+                            "properties": {
+                              "raw": {
+                                "type": "string",
+                                "description": "[!INCLUDE [multipart raw](../../../multipart-raw.md)]"
+                              },
+                              "escaped": {
+                                "type": "string",
+                                "description": "\\u005B!INCLUDE [multipart escaped](../../../multipart-escaped.md)]"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "responses": { "204": { "description": "ok" } }
+                  }
+                }
+              }
+            }
+            """;
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerJsonFile(spec);
+        var settings = new RefitGeneratorSettings
+        {
+            OpenApiPath = swaggerFile,
+            UseMultipartFormObject = true
+        };
+        var generator = await RefitGenerator.CreateAsync(settings);
+
+        var generatedCode = generator.Generate();
+
+        HasUnescapedMarkdownOpener(generatedCode).Should().BeFalse();
+        generatedCode.Should().Contain("multipart raw");
+        generatedCode.Should().Contain("multipart escaped");
     }
 
     [TestMethod]

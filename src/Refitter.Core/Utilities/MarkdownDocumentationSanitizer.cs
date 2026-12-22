@@ -36,11 +36,35 @@ internal static class MarkdownDocumentationSanitizer
                 escaped.Append('\\');
             }
 
+            if (character == '\r' && (i + 1 >= source.Length || source[i + 1] != '\n'))
+            {
+                escaped ??= new StringBuilder(source.Length + 8).Append(source, 0, i);
+                escaped.Append('\n');
+                backslashes = 0;
+                continue;
+            }
+
             if (escaped != null)
                 escaped.Append(character);
             backslashes = 0;
         }
 
         return escaped?.ToString() ?? text;
+    }
+
+    /// <summary>
+    /// Re-sanitizes generated XML documentation lines after any post-generation rewriting, such as removing
+    /// redundant namespace prefixes, which can otherwise join an escaped opener with a preceding backslash.
+    /// </summary>
+    public static string EscapeGeneratedXmlDocumentation(string code)
+    {
+        var lines = code.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (lines[i].TrimStart().StartsWith("///", StringComparison.Ordinal))
+                lines[i] = Escape(lines[i]) ?? lines[i];
+        }
+
+        return string.Join("\n", lines);
     }
 }
