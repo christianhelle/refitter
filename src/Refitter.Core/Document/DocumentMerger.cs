@@ -46,7 +46,7 @@ internal sealed class DocumentMerger
     }
 
     private static OpenApiDocument CloneDocument(OpenApiDocument document)
-        => OpenApiDocument.FromJsonAsync(document.ToJson()).GetAwaiter().GetResult();
+        => RefitDocumentFilter.CloneDocument(document);
 
     private void MergeAll<TValue>(
         IDictionary<string, TValue> target,
