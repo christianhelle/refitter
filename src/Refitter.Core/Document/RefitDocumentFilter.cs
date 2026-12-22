@@ -77,6 +77,34 @@ public static class RefitDocumentFilter
         return result;
     }
 
-    private static OpenApiDocument CloneDocument(OpenApiDocument document)
-        => OpenApiDocument.FromJsonAsync(document.ToJson()).GetAwaiter().GetResult();
+    internal static OpenApiDocument CloneDocument(OpenApiDocument document)
+    {
+        // NSwag omits an explicit empty security array when serializing, so the clone loses the
+        // operation-level override that removes root security. Remember those operations and restore
+        // the empty collection after parsing. See GHSA-h5h5-3q8g-36cj.
+        var emptySecurityOverrides = new List<(string Path, string Method)>();
+        foreach (var path in document.Paths)
+        {
+            if (path.Value == null)
+                continue;
+
+            foreach (var method in path.Value)
+            {
+                if (method.Value?.Security is { Count: 0 })
+                    emptySecurityOverrides.Add((path.Key, method.Key));
+            }
+        }
+
+        var clone = OpenApiDocument.FromJsonAsync(document.ToJson()).GetAwaiter().GetResult();
+        foreach (var (path, method) in emptySecurityOverrides)
+        {
+            if (clone.Paths.TryGetValue(path, out var pathItem) &&
+                pathItem.TryGetValue(method, out var operation))
+            {
+                operation.Security = new List<OpenApiSecurityRequirement>();
+            }
+        }
+
+        return clone;
+    }
 }

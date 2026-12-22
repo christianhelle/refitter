@@ -138,6 +138,40 @@ paths:
     }
 
     [TestMethod]
+    public async Task FilterByTags_Preserves_An_Explicit_Empty_Operation_Security()
+    {
+        var document = await OpenApiDocument.FromJsonAsync("""
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "Security", "version": "1.0.0" },
+              "security": [ { "bearer": [] } ],
+              "components": {
+                "securitySchemes": {
+                  "bearer": { "type": "http", "scheme": "bearer" }
+                }
+              },
+              "paths": {
+                "/probe": {
+                  "get": {
+                    "tags": [ "Probe" ],
+                    "operationId": "Probe",
+                    "security": [],
+                    "responses": { "200": { "description": "ok" } }
+                  }
+                }
+              }
+            }
+            """);
+        document.Paths["/probe"].Values.Single().Security.Should().NotBeNull().And.BeEmpty();
+
+        var result = RefitDocumentFilter.FilterByTags(document, ["Probe"]);
+
+        var operation = result.Paths["/probe"].Values.Single();
+        operation.Security.Should().NotBeNull("an explicit empty security override removes the root requirement");
+        operation.Security.Should().BeEmpty();
+    }
+
+    [TestMethod]
     public void FilterByPath_Throws_On_Null_Document()
     {
         var act = () => RefitDocumentFilter.FilterByPath(null!, ["^/foo"]);

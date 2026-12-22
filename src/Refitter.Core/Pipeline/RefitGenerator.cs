@@ -112,8 +112,8 @@ public class RefitGenerator(
         return result;
     }
 
-    private static async Task<OpenApiDocument> CloneDocumentAsync(OpenApiDocument document)
-        => await OpenApiDocument.FromJsonAsync(document.ToJson()).ConfigureAwait(false);
+    private static Task<OpenApiDocument> CloneDocumentAsync(OpenApiDocument document)
+        => Task.FromResult(RefitDocumentFilter.CloneDocument(document));
 
     /// <summary>
     /// Generates Refit clients and interfaces based on an OpenAPI specification
