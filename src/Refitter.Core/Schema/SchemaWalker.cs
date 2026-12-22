@@ -74,9 +74,9 @@ internal static class SchemaWalker
             yield return parameter;
         }
 
-        if (operation.RequestBody?.Content != null)
+        if (operation.ActualRequestBody?.Content != null)
         {
-            foreach (var content in operation.RequestBody.Content.Values)
+            foreach (var content in operation.ActualRequestBody.Content.Values)
             {
                 yield return content.Schema;
             }
