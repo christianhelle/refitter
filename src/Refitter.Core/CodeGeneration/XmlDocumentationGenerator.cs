@@ -87,7 +87,7 @@ public class XmlDocumentationGenerator
         if (!string.IsNullOrEmpty(title))
         {
 #pragma warning disable S8969 // netstandard2.0 lacks nullability annotations
-            AppendXmlCommentBlock(SummaryTag, EscapeSymbols(title!), code, indent: Separator);
+            AppendXmlCommentBlock(SummaryTag, EscapeDocumentationText(title!), code, indent: Separator);
 #pragma warning restore S8969
         }
     }
@@ -143,10 +143,10 @@ public class XmlDocumentationGenerator
             return;
 
         if (!string.IsNullOrWhiteSpace(method.Summary))
-            AppendXmlCommentBlock(SummaryTag, EscapeSymbols(method.Summary), code);
+            AppendXmlCommentBlock(SummaryTag, EscapeDocumentationText(method.Summary), code);
 
         if (!string.IsNullOrWhiteSpace(method.Description))
-            AppendXmlCommentBlock("remarks", EscapeSymbols(method.Description), code);
+            AppendXmlCommentBlock("remarks", EscapeDocumentationText(method.Description), code);
 
         foreach (var parameter in parameters)
         {
@@ -245,7 +245,7 @@ public class XmlDocumentationGenerator
         if (!string.IsNullOrWhiteSpace(preferredSummary))
         {
 #pragma warning disable S8969 // netstandard2.0 lacks nullability annotations
-            summary = EscapeSymbols(preferredSummary!);
+            summary = EscapeDocumentationText(preferredSummary!);
 #pragma warning restore S8969
         }
 
@@ -397,9 +397,12 @@ public class XmlDocumentationGenerator
             .Replace(">", "&gt;");
     }
 
+    private static string EscapeDocumentationText(string input) =>
+        EscapeSymbols(MarkdownDocumentationSanitizer.Escape(input) ?? input);
+
     internal static string SanitizeResponseDescription(string input)
     {
-        return EscapeSymbols(DecodeJsonEscapedText(input));
+        return EscapeDocumentationText(DecodeJsonEscapedText(input));
     }
 
     internal static string DecodeJsonEscapedText(string input)

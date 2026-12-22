@@ -78,6 +78,15 @@ public class DocFxMarkdownInjectionTests
     }
 
     [TestMethod]
+    public void Escapes_Markdown_Openers_Idempotently()
+    {
+        MarkdownDocumentationSanitizer.Escape("[!INCLUDE](../a.md) [link](javascript:alert(1))")
+            .Should().Be(@"\[!INCLUDE](../a.md) \[link](javascript:alert(1))");
+        MarkdownDocumentationSanitizer.Escape(@"\[!INCLUDE](../a.md)")
+            .Should().Be(@"\[!INCLUDE](../a.md)");
+    }
+
+    [TestMethod]
     public async Task Plain_Description_Text_Is_Kept()
     {
         var generatedCode = await GenerateCode();
