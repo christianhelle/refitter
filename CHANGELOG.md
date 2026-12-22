@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Check every existing ancestor of an output path outside the working directory ([#1496](https://github.com/christianhelle/refitter/pull/1496)) ([@christianhelle](https://github.com/christianhelle/))
 - Preserve explicit empty operation security when filtering documents ([#1497](https://github.com/christianhelle/refitter/pull/1497)) ([@christianhelle](https://github.com/christianhelle/))
 - Disable additional properties on composed inline schemas ([#1492](https://github.com/christianhelle/refitter/pull/1492)) ([@christianhelle](https://github.com/christianhelle/))
 - Escape Markdown in generated XML documentation ([#1491](https://github.com/christianhelle/refitter/pull/1491)) ([@christianhelle](https://github.com/christianhelle/))
