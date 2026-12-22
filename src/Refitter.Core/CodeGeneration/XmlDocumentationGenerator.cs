@@ -68,7 +68,7 @@ public class XmlDocumentationGenerator
         var summary = endpoint.Summary;
         var operationId = endpoint.OperationId;
         var fallbackSummary = !string.IsNullOrWhiteSpace(operationId)
-            ? $"Operations for {EscapeSymbols(operationId!)}."
+            ? $"Operations for {EscapeDocumentationText(operationId!)}."
             : "Operations for endpoint.";
         AppendInterfaceSummary(summary, fallbackSummary, code);
     }
@@ -305,7 +305,7 @@ public class XmlDocumentationGenerator
             description
                 .AppendLine("<item>")
                 .Append("<term>")
-                .Append(EscapeSymbols(response.StatusCode))
+                .Append(EscapeDocumentationText(response.StatusCode))
                 .AppendLine("</term>");
 
             if (!string.IsNullOrWhiteSpace(response.ExceptionDescription))

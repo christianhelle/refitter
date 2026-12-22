@@ -55,11 +55,12 @@ internal class CSharpClientGeneratorFactory
         // Always on, last, so no other mutator can bring back a value that NJsonSchema emits unescaped
         new NonLiteralValueMutator().Mutate(document);
 
-        // Doc comments are parsed as Markdown by DocFX, where an unescaped opener is an include or a link
-        new MarkdownDocumentationMutator().Mutate(document);
-
         // Doc comments are XML, which rejects control characters (#1428)
         new XmlInvalidCharacterMutator().Mutate(document);
+
+        // Doc comments are parsed as Markdown by DocFX, where an unescaped opener is an include or a link.
+        // Runs after XML-character removal so escaping sees the final text.
+        new MarkdownDocumentationMutator().Mutate(document);
 
         // The property name generator needs the contract type names, which the generator resolves
         CustomCSharpClientGenerator? generator = null;
