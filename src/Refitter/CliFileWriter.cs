@@ -82,11 +82,12 @@ public class CliFileWriter : IFileWriter
         var current = Path.TrimEndingDirectorySeparator(directory);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-        if (!IsUnder(root, current))
+        if (!string.Equals(root, current, comparison) && !IsUnder(root, current))
         {
             while (!string.IsNullOrEmpty(current))
             {
-                ThrowIfLinkedDirectory(current);
+                if (!IsTrustedSystemAlias(current))
+                    ThrowIfLinkedDirectory(current);
                 var parent = Path.GetDirectoryName(current);
                 if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, comparison))
                     break;
@@ -106,6 +107,15 @@ public class CliFileWriter : IFileWriter
 
             current = parent;
         }
+    }
+
+    private static bool IsTrustedSystemAlias(string path)
+    {
+        if (OperatingSystem.IsWindows())
+            return false;
+
+        var normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        return normalized is "/tmp" or "/var" or "/etc";
     }
 
     /// <summary>

@@ -378,13 +378,67 @@ public class CliFileWriterTests
 
             Func<Task> act = () => writer.WriteAsync(new PlannedFile(output, "// injected"), default);
 
-            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*symbolic link*");
+            await act.Should().ThrowAsync<InvalidOperationException>()
+                .WithMessage($"*{redirect}*symbolic link*");
             Directory.GetFileSystemEntries(victim).Should().BeEmpty();
         }
         finally
         {
             Directory.SetCurrentDirectory(previous);
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WriteAsync_Writes_To_Working_Directory_When_Working_Directory_Is_Linked()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "CliFileWriterTests", Guid.NewGuid().ToString("N"));
+        var real = Path.Combine(root, "real");
+        var previous = Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(Path.Combine(real, "work"));
+        try
+        {
+            var link = Path.Combine(root, "link");
+            CreateDirectoryLink(link, real);
+            Directory.SetCurrentDirectory(Path.Combine(link, "work"));
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+
+            await writer.WriteAsync(new PlannedFile("Client.cs", "// ok"), default);
+
+            File.Exists(Path.Combine(real, "work", "Client.cs")).Should().BeTrue();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task WriteAsync_Allows_Output_Beneath_A_Trusted_System_Alias()
+    {
+        if (!Directory.Exists("/tmp"))
+        {
+            Assert.Inconclusive("/tmp is not available on this platform");
+            return;
+        }
+
+        var directory = Path.Combine("/tmp", "refitter-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var output = Path.Combine(directory, "Output.cs");
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+
+            await writer.WriteAsync(new PlannedFile(output, "// ok"), default);
+
+            (await File.ReadAllTextAsync(output)).Should().Be("// ok");
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
         }
     }
 
