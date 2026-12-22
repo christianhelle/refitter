@@ -62,9 +62,16 @@ internal sealed class FlattenPrimitiveAllOfMutator : IOpenApiDocumentMutator
         if (schema is not JsonSchemaProperty)
         {
             if (IsTrue(inner, "readOnly"))
+            {
+                schema.ExtensionData ??= new Dictionary<string, object?>();
                 schema.ExtensionData!["readOnly"] = true;
+            }
+
             if (IsTrue(inner, "writeOnly"))
+            {
+                schema.ExtensionData ??= new Dictionary<string, object?>();
                 schema.ExtensionData!["writeOnly"] = true;
+            }
         }
 
         if (string.IsNullOrEmpty(schema.Description))
