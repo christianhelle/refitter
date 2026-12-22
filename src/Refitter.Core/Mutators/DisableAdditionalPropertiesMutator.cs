@@ -10,9 +10,15 @@ internal sealed class DisableAdditionalPropertiesMutator(bool generateDefaultAdd
         if (generateDefaultAdditionalProperties)
             return;
 
-        foreach (var kvp in document.Components.Schemas)
-        {
-            kvp.Value.ActualSchema.AllowAdditionalProperties = false;
-        }
+        // Inline schemas composed into a named component generate their own DTO members, so the
+        // setting has to reach every composed branch and nested schema, not only the component root.
+        // An explicit additionalProperties schema is not the generator default and stays untouched.
+        SchemaWalker.TraverseDocumentSchemas(
+            document,
+            schema =>
+            {
+                if (schema.AdditionalPropertiesSchema == null)
+                    schema.AllowAdditionalProperties = false;
+            });
     }
 }
