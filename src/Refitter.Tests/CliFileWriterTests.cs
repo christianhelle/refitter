@@ -445,6 +445,33 @@ public class CliFileWriterTests
 
     [TestMethod]
     [DoNotParallelize]
+    public async Task WriteAsync_Refuses_A_Link_Below_The_Working_Directory_That_Targets_It()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "CliFileWriterTests", Guid.NewGuid().ToString("N"));
+        var previous = Directory.GetCurrentDirectory();
+        Directory.CreateDirectory(root);
+        try
+        {
+            Directory.SetCurrentDirectory(root);
+            Directory.CreateDirectory(Path.Combine(root, "bundle"));
+            CreateDirectoryLink(Path.Combine(root, "bundle", "redirect"), root);
+            var writer = new CliFileWriter(new SimpleGenerationReporter());
+            var output = Path.Combine("bundle", "redirect", "Generated", "Output.cs");
+
+            Func<Task> act = () => writer.WriteAsync(new PlannedFile(output, "// injected"), default);
+
+            await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*symbolic link*");
+            File.Exists(Path.Combine(root, "Generated", "Output.cs")).Should().BeFalse();
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
     public async Task WriteAsync_Allows_Output_Beneath_A_Trusted_System_Alias()
     {
         if (!Directory.Exists("/tmp"))

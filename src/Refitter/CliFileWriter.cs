@@ -83,22 +83,22 @@ public class CliFileWriter : IFileWriter
         var current = Path.TrimEndingDirectorySeparator(directory);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
+        if (string.Equals(root, current, comparison) || IsUnder(root, current))
+        {
+            CheckBelowWorkingDirectory(current, root, comparison);
+            return;
+        }
+
         var physicalRoot = ResolvePhysicalDirectory(root);
         var physicalCurrent = ResolvePhysicalDirectory(current);
         if (string.Equals(physicalRoot, physicalCurrent, comparison) ||
             IsUnder(physicalRoot, physicalCurrent))
         {
-            CheckAliasedDescendant(current, physicalRoot, physicalCurrent);
+            CheckAliasedDescendant(current, physicalRoot, comparison);
             return;
         }
 
-        if (!string.Equals(root, current, comparison) && !IsUnder(root, current))
-        {
-            CheckAllAncestors(current, comparison);
-            return;
-        }
-
-        CheckBelowWorkingDirectory(current, root, comparison);
+        CheckAllAncestors(current, comparison);
     }
 
     private static void CheckAllAncestors(string current, StringComparison comparison)
@@ -131,16 +131,18 @@ public class CliFileWriter : IFileWriter
     private static void CheckAliasedDescendant(
         string current,
         string physicalRoot,
-        string physicalCurrent)
+        StringComparison comparison)
     {
-        var relative = physicalCurrent.Substring(physicalRoot.Length)
-            .Trim(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var levels = relative.Length == 0
-            ? 0
-            : relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries).Length;
-        for (var i = 0; i < levels && !string.IsNullOrEmpty(current); i++)
+        while (!string.IsNullOrEmpty(current))
         {
-            ThrowIfLinkedDirectory(current);
+            var physicalCurrent = ResolvePhysicalDirectory(current);
+            if (!string.Equals(physicalRoot, physicalCurrent, comparison) &&
+                !IsUnder(physicalRoot, physicalCurrent))
+                break;
+
+            if (!IsTrustedSystemAlias(current))
+                ThrowIfLinkedDirectory(current);
+
             var parent = Path.GetDirectoryName(current);
             if (string.IsNullOrEmpty(parent))
                 break;
