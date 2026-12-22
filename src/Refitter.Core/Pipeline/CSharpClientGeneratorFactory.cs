@@ -97,6 +97,8 @@ internal class CSharpClientGeneratorFactory
                 TemplateDirectory = codeGeneration.CustomTemplateDirectory,
             },
         };
+        csharpClientGeneratorSettings.CSharpGeneratorSettings.PropertyAttributeFactory =
+            new ReadOnlyWriteOnlyAttributeFactory();
 
         if (codeGeneration.ParameterNameGenerator != null)
         {
