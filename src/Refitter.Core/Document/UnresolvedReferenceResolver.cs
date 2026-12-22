@@ -23,6 +23,18 @@ internal sealed class UnresolvedReferenceResolver(JsonSchemaAppender schemaAppen
         throw Blocked(filePath);
 
     private static ReferenceResolutionException Blocked(string path) =>
-        new("An external reference cannot be resolved while cloning an in-memory document. " +
+        new($"External reference \"{Describe(path)}\" cannot be resolved while cloning an in-memory document. " +
             "Refitter does not fetch external references while filtering.");
+
+    private static string Describe(string path)
+    {
+        if (Uri.TryCreate(path, UriKind.Absolute, out var uri) &&
+            (uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) ||
+             uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)))
+        {
+            return uri.GetLeftPart(UriPartial.Path);
+        }
+
+        return path;
+    }
 }
