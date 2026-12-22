@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
 
+using NJsonSchema;
+using NJsonSchema.Generation;
 using NSwag;
 
 namespace Refitter.Core;
@@ -95,7 +97,23 @@ public static class RefitDocumentFilter
             }
         }
 
-        var clone = OpenApiDocument.FromJsonAsync(document.ToJson()).GetAwaiter().GetResult();
+        OpenApiDocument clone;
+        try
+        {
+            clone = OpenApiDocument.FromJsonAsync(
+                document.ToJson(),
+                Directory.GetCurrentDirectory(),
+                SchemaType.Swagger2,
+                target => new UnresolvedReferenceResolver(
+                    new OpenApiSchemaResolver(target, new SystemTextJsonSchemaGeneratorSettings())))
+                .GetAwaiter()
+                .GetResult();
+        }
+        catch (InvalidOperationException ex) when (ReferenceResolutionException.FindIn(ex) is { } rejection)
+        {
+            throw rejection;
+        }
+
         foreach (var (path, method) in emptySecurityOverrides)
         {
             if (clone.Paths.TryGetValue(path, out var pathItem) &&
