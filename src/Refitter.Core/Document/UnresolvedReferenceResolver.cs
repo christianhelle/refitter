@@ -22,6 +22,9 @@ internal sealed class UnresolvedReferenceResolver(JsonSchemaAppender schemaAppen
         CancellationToken cancellationToken = default) =>
         throw Blocked(filePath);
 
+    public override string ResolveFilePath(string documentPath, string jsonPath) =>
+        throw Blocked(jsonPath);
+
     private static ReferenceResolutionException Blocked(string path) =>
         new("An external reference cannot be resolved while cloning an in-memory document. " +
             "Refitter does not fetch external references while filtering.");

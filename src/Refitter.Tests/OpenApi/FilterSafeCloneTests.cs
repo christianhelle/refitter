@@ -44,7 +44,7 @@ public class FilterSafeCloneTests
     }
 
     [TestMethod]
-    public async Task Rejection_Message_Does_Not_Expose_Reference_Secrets()
+    public void Rejection_Message_Does_Not_Expose_Reference_Secrets()
     {
         var document = CreateDocumentWithExternalSchema("https://[::1]/schema.json?token=SECRET");
 
