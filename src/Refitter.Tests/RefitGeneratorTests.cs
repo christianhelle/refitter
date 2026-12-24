@@ -113,6 +113,41 @@ paths:
     }
 
     [TestMethod]
+    public async Task CreateAsync_FilterByTagsAndOperationIds_CombinesFilters()
+    {
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(OpenApiSpec);
+        var settings = new RefitGeneratorSettings
+        {
+            OpenApiPath = swaggerFile,
+            Namespace = "PipelineTest",
+            IncludeTags = ["Foo", "Bar"],
+            IncludeOperationIds = ["GetAllBars", "GetAllBazs"]
+        };
+
+        var generator = await RefitGenerator.CreateAsync(settings);
+        generator.OpenApiDocument.Paths.Should().ContainKey("/bar");
+        generator.OpenApiDocument.Paths.Should().NotContainKey("/foo");
+        generator.OpenApiDocument.Paths.Should().NotContainKey("/baz");
+    }
+
+    [TestMethod]
+    public async Task CreateAsync_WithNullIncludeOperationIds_TreatsFilterAsEmpty()
+    {
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(OpenApiSpec);
+        var settings = new RefitGeneratorSettings
+        {
+            OpenApiPath = swaggerFile,
+            Namespace = "PipelineTest",
+            IncludeOperationIds = null!
+        };
+
+        var generator = await RefitGenerator.CreateAsync(settings);
+        generator.OpenApiDocument.Paths.Should().ContainKey("/foo");
+        generator.OpenApiDocument.Paths.Should().ContainKey("/bar");
+        generator.OpenApiDocument.Paths.Should().ContainKey("/baz");
+    }
+
+    [TestMethod]
     public async Task CreateAsync_FilterByTags_PreservesOnlyMatchingPaths()
     {
         var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(OpenApiSpec);

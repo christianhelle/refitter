@@ -238,6 +238,14 @@ public class RefitGeneratorSettings : IOutputConfiguration, INamingConfiguration
     public string[] IncludeTags { get; set; } = [];
 
     /// <summary>
+    /// Only include operations whose OpenAPI <c>operationId</c> matches one of the specified values
+    /// (exact, case-sensitive match). Operations without an <c>operationId</c> are excluded when this filter is set.
+    /// When combined with <see cref="IncludeTags"/> or <see cref="IncludePathMatches"/>, filters narrow each other (AND).
+    /// </summary>
+    [Description("Only include operations whose OpenAPI operationId matches one of the specified values (exact, case-sensitive match). Operations without an operationId are excluded when this filter is set.")]
+    public string[] IncludeOperationIds { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets a value indicating whether to generate deprecated operations, otherwise <c>false</c>
     /// </summary>
     [Description("Generate deprecated operations. Default is true.")]
@@ -302,12 +310,12 @@ public class RefitGeneratorSettings : IOutputConfiguration, INamingConfiguration
 
     /// <summary>
     /// Set to <c>true</c> to apply tree-shaking to the OpenApi schema.
-    /// This works in conjunction with <see cref="IncludeTags"/> and <see cref="IncludePathMatches"/>.
+    /// This works in conjunction with <see cref="IncludeTags"/>, <see cref="IncludePathMatches"/>, and <see cref="IncludeOperationIds"/>.
     /// </summary>
     [Description(
         """
         Apply tree-shaking to the OpenApi schema.
-        This works in conjunction with includeTags and includePathMatches.
+        This works in conjunction with includeTags, includePathMatches, and includeOperationIds.
         """
     )]
     public bool TrimUnusedSchema { get; set; }

@@ -17,6 +17,26 @@ public class RefitGenerator(
     public OpenApiDocument OpenApiDocument => document;
 
     /// <summary>
+    /// Indicates whether <see cref="RefitGeneratorSettings.IncludePathMatches"/> removed every path
+    /// from the document before operationId filtering ran.
+    /// </summary>
+    internal bool AllPathsFilteredByPathMatch { get; init; }
+
+    /// <summary>
+    /// Operation IDs present in the OpenAPI document before tag, path, or operationId filtering.
+    /// Populated by <see cref="CreateAsync(RefitGeneratorSettings, IReadOnlyList{DocumentSet}, CancellationToken)"/>
+    /// when <see cref="RefitGeneratorSettings.IncludeOperationIds"/> is non-empty.
+    /// </summary>
+    internal HashSet<string> DocumentOperationIds { get; init; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Operation IDs remaining after tag and path filtering, immediately before operationId filtering.
+    /// Populated by <see cref="CreateAsync(RefitGeneratorSettings, IReadOnlyList{DocumentSet}, CancellationToken)"/>
+    /// when <see cref="RefitGeneratorSettings.IncludeOperationIds"/> is non-empty.
+    /// </summary>
+    internal HashSet<string> AvailableOperationIds { get; init; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// Creates a new instance of the <see cref="RefitGenerator"/> class asynchronously
     /// by loading the document from settings, then filtering, and cleaning it.
     /// </summary>
@@ -44,8 +64,19 @@ public class RefitGenerator(
         var openApiDocument = await OpenApiDocumentFactory
             .CreateAsync(documentSets, cancellationToken)
             .ConfigureAwait(false);
+        var includeOperationIds = settings.IncludeOperationIds ?? [];
+        var documentOperationIds = includeOperationIds.Length > 0
+            ? CollectOperationIds(openApiDocument)
+            : new HashSet<string>(StringComparer.Ordinal);
         var processed = RefitDocumentFilter.FilterByTags(openApiDocument, settings.IncludeTags);
         processed = RefitDocumentFilter.FilterByPath(processed, settings.IncludePathMatches);
+        var allPathsFilteredByPathMatch = settings.IncludePathMatches is { Length: > 0 } && processed.Paths.Count == 0;
+        var availableOperationIds = includeOperationIds.Length > 0
+            ? (settings.IncludeTags is { Length: > 0 } || settings.IncludePathMatches is { Length: > 0 }
+                ? CollectOperationIds(processed)
+                : documentOperationIds)
+            : new HashSet<string>(StringComparer.Ordinal);
+        processed = RefitDocumentFilter.FilterByOperationIds(processed, includeOperationIds);
         processed = await CleanSchemaAsync(
                 processed,
                 settings.TrimUnusedSchema,
@@ -53,7 +84,31 @@ public class RefitGenerator(
                 settings.IncludeInheritanceHierarchy)
             .ConfigureAwait(false);
 
-        return new(settings, processed);
+        return new(settings, processed)
+        {
+            AllPathsFilteredByPathMatch = allPathsFilteredByPathMatch,
+            DocumentOperationIds = documentOperationIds,
+            AvailableOperationIds = availableOperationIds,
+        };
+    }
+
+    private static HashSet<string> CollectOperationIds(OpenApiDocument document)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in document.Paths)
+        {
+            if (path.Value == null)
+                continue;
+
+            foreach (var method in path.Value)
+            {
+                var operationId = method.Value?.OperationId;
+                if (!string.IsNullOrWhiteSpace(operationId))
+                    ids.Add(operationId!);
+            }
+        }
+
+        return ids;
     }
 
     /// <summary>

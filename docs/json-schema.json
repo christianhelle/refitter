@@ -419,6 +419,13 @@
         "type": "string"
       }
     },
+    "includeOperationIds": {
+      "description": "Only include operations whose OpenAPI operationId matches one of the specified values (exact, case-sensitive match). Operations without an operationId are excluded when this filter is set.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "generateDeprecatedOperations": {
       "description": "Generate deprecated operations. Default is true.",
       "type": "boolean"
@@ -450,7 +457,7 @@
       "$ref": "#/definitions/CodeGeneratorSettings"
     },
     "trimUnusedSchema": {
-      "description": "Apply tree-shaking to the OpenApi schema.\r\nThis works in conjunction with includeTags and includePathMatches.",
+      "description": "Apply tree-shaking to the OpenApi schema.\r\nThis works in conjunction with includeTags, includePathMatches, and includeOperationIds.",
       "type": "boolean"
     },
     "keepSchemaPatterns": {
