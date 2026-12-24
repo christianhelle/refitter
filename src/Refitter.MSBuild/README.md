@@ -195,7 +195,7 @@ The following is an example `.refitter` file
   ],
   "includeOperationIds": [ // Optional. Only include operations that match the provided operation IDs (exact, case-sensitive)
     "getPetById",
-    "addPet"
+    "findPetsByStatus"
   ],
   "trimUnusedSchema": false, // Optional. Default=false
   "keepSchemaPatterns": [ // Optional. Force to keep matching schema, uses regular expressions. Use together with trimUnusedSchema=true
