@@ -1,7 +1,9 @@
 using System.Text.RegularExpressions;
 
+using Newtonsoft.Json;
 using NJsonSchema;
 using NJsonSchema.Generation;
+using NJsonSchema.Infrastructure;
 using NSwag;
 
 namespace Refitter.Core;
@@ -139,11 +141,19 @@ public static class RefitDocumentFilter
             }
         }
 
+        // OpenApiDocument.ToJson() calls GenerateOperationIds() first, which writes synthetic
+        // operationIds into the source document and renames colliding ones. Serialize without it.
+        string json = JsonSchemaSerialization.ToJson(
+            document,
+            document.SchemaType,
+            OpenApiDocument.GetJsonSerializerContractResolver(document.SchemaType),
+            Formatting.Indented);
+
         OpenApiDocument clone;
         try
         {
             clone = OpenApiDocument.FromJsonAsync(
-                document.ToJson(),
+                json,
                 Directory.GetCurrentDirectory(),
                 SchemaType.Swagger2,
                 target => new UnresolvedReferenceResolver(
