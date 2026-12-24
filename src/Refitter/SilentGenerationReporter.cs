@@ -80,6 +80,10 @@ internal sealed class SilentGenerationReporter : IGenerationReporter
     {
     }
 
+    public void ReportOperationIdNotFoundWarnings(IReadOnlyList<string> warnings)
+    {
+    }
+
     public void ReportSettingsFileGenerated(string settingsFilePath)
     {
     }

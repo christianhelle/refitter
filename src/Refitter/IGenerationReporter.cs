@@ -51,6 +51,14 @@ public interface IGenerationReporter
     /// </summary>
     void ReportAllPathsFilteredWarning(IReadOnlyList<string> matchPatterns);
 
+    /// <summary>
+    /// Emitted when one or more operation IDs specified via <c>includeOperationIds</c> / <c>--operation-id</c>
+    /// were not found in the OpenAPI document.
+    /// </summary>
+    void ReportOperationIdNotFoundWarnings(IReadOnlyList<string> warnings)
+    {
+    }
+
     void ReportSettingsFileGenerated(string settingsFilePath);
 
     void ReportGenerationFailed();
