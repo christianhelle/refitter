@@ -512,9 +512,69 @@ paths:
             }
             """);
 
-        var result = RefitDocumentFilter.FilterByOperationIds(document, ["Pets", "GetPets"]);
+        var result = RefitDocumentFilter.FilterByOperationIds(document, ["pets", "Pets", "GetPets"]);
 
         result.Paths.Should().BeEmpty();
+        document.Paths["/pets"][OpenApiOperationMethod.Get].OperationId.Should().BeNull();
+    }
+
+    [TestMethod]
+    public async Task FilterByTags_ThenFilterByOperationIds_ExcludesOperationWithoutId()
+    {
+        var document = await OpenApiDocument.FromJsonAsync("""
+            {
+              "openapi": "3.0.1",
+              "info": { "title": "Test", "version": "1.0" },
+              "paths": {
+                "/pets": {
+                  "get": {
+                    "tags": ["pets"],
+                    "responses": { "200": { "description": "ok" } }
+                  }
+                }
+              }
+            }
+            """);
+
+        var byTag = RefitDocumentFilter.FilterByTags(document, ["pets"]);
+        var result = RefitDocumentFilter.FilterByOperationIds(byTag, ["pets"]);
+
+        result.Paths.Should().BeEmpty();
+        document.Paths["/pets"][OpenApiOperationMethod.Get].OperationId.Should().BeNull();
+    }
+
+    [TestMethod]
+    public async Task Filters_DoNotMutateOriginalOperationIdsOrRenameCollidingIds()
+    {
+        var document = await OpenApiDocument.FromJsonAsync("""
+            {
+              "openapi": "3.0.1",
+              "info": { "title": "Test", "version": "1.0" },
+              "paths": {
+                "/pets": {
+                  "get": {
+                    "tags": ["pets"],
+                    "operationId": "pets",
+                    "responses": { "200": { "description": "ok" } }
+                  },
+                  "post": {
+                    "tags": ["pets"],
+                    "responses": { "201": { "description": "created" } }
+                  }
+                }
+              }
+            }
+            """);
+
+        var byTag = RefitDocumentFilter.FilterByTags(document, ["pets"]);
+        var byPath = RefitDocumentFilter.FilterByPath(byTag, ["^/pets$"]);
+        var result = RefitDocumentFilter.FilterByOperationIds(byPath, ["pets"]);
+
+        document.Paths["/pets"][OpenApiOperationMethod.Get].OperationId.Should().Be("pets");
+        document.Paths["/pets"][OpenApiOperationMethod.Post].OperationId.Should().BeNull();
+        result.Paths.Should().ContainKey("/pets");
+        result.Paths["/pets"].Keys.Should().ContainSingle().Which.Should().Be(OpenApiOperationMethod.Get);
+        result.Paths["/pets"][OpenApiOperationMethod.Get].OperationId.Should().Be("pets");
     }
 
     [TestMethod]
