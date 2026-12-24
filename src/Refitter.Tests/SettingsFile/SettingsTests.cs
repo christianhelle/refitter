@@ -42,6 +42,7 @@ public class SettingsTests
         settings.GenerateMultipleFiles.Should().BeFalse();
         settings.MatchPaths.Should().NotBeNull().And.BeEmpty();
         settings.Tags.Should().NotBeNull().And.BeEmpty();
+        settings.OperationIds.Should().NotBeNull().And.BeEmpty();
         settings.SkipValidation.Should().BeFalse();
         settings.NoDeprecatedOperations.Should().BeFalse();
         settings.OperationNameTemplate.Should().BeNull();
@@ -287,6 +288,7 @@ public class SettingsTests
             IgnoredOperationHeaders = new[] { "Header1", "Header2" },
             MatchPaths = new[] { "^/api/.*" },
             Tags = new[] { "Tag1", "Tag2" },
+            OperationIds = new[] { "GetPets", "CreatePet" },
             KeepSchemaPatterns = new[] { "^Model$" }
         };
 
@@ -295,6 +297,7 @@ public class SettingsTests
         settings.IgnoredOperationHeaders.Should().HaveCount(2);
         settings.MatchPaths.Should().HaveCount(1);
         settings.Tags.Should().HaveCount(2);
+        settings.OperationIds.Should().HaveCount(2);
         settings.KeepSchemaPatterns.Should().HaveCount(1);
     }
 
