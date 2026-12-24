@@ -170,6 +170,7 @@ docker run --rm -v %cd%:/src christianhelle/refitter %*
     --multiple-files             Generate separate files
     --tag                        Filter by OpenAPI tags
     --match-path                 Filter paths with regex
+    --operation-id               Filter by OpenAPI operation IDs
     --trim-unused-schema         Remove unreferenced schemas
     --no-deprecated-operations   Skip deprecated operations
     --immutable-records          Generate records instead of classes

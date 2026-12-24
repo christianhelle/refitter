@@ -38,6 +38,7 @@ EXAMPLES:
     refitter ./openapi.json --multiple-files --output ./Generated
     refitter ./openapi.json --tag Pet --tag Store --tag User
     refitter ./openapi.json --match-path '^/pet/.*'
+    refitter ./openapi.json --operation-id getPetById --operation-id addPet
     refitter ./openapi.json --trim-unused-schema
     refitter ./openapi.json --trim-unused-schema  --keep-schema '^Model$' --keep-schema '^Person.+'
     refitter ./openapi.json --no-deprecated-operations
@@ -83,6 +84,7 @@ OPTIONS:
                                                                  - Contracts.cs
         --match-path                                             Only include Paths that match the provided regular expression. May be set multiple times
         --tag                                                    Only include Endpoints that contain this tag. May be set multiple times and result in OR'ed evaluation
+        --operation-id                                           Only include operations that match the provided operation ID. May be set multiple times and result in OR'ed evaluation
         --skip-validation                                        Skip validation of the OpenAPI specification
         --no-deprecated-operations                               Don't generate deprecated operations
         --operation-name-template                                Generate operation names using pattern. When using --multiple-interfaces ByEndpoint, this is name of the Execute() method in the interface where all instances of the string '{operationName}' is replaced with 'Execute'
@@ -204,6 +206,10 @@ The following is an example `.refitter` file
     "^/pet/.*",
     "^/store/.*"
   ],
+  "includeOperationIds": [ // Optional. Only include operations that match the provided operation IDs (exact, case-sensitive)
+    "getPetById",
+    "addPet"
+  ],
   "trimUnusedSchema": false, // Optional. Default=false
   "keepSchemaPatterns": [ // Optional. Force to keep matching schema, uses regular expressions. Use together with trimUnusedSchema=true
     "^Model$",
@@ -322,6 +328,7 @@ The following is an example `.refitter` file using multiple OpenAPI specificatio
 - `excludeNamespaces` - A collection of regular expressions to exclude namespaces from the generated file. A use case for this is when your project has global usings where these namespaces would be redundant. Default is empty
 - `includeTags` - A collection of tags to use a filter for including endpoints that contain this tag.
 - `includePathMatches` - A collection of regular expressions used to filter paths.
+- `includeOperationIds` - A collection of OpenAPI `operationId` values to include (exact, case-sensitive match). Operations without an `operationId` are excluded when this filter is set. When combined with `includeTags` or `includePathMatches`, filters narrow each other (AND). Deprecated operations are still excluded when `generateDeprecatedOperations` is `false`.
 - `generateDeprecatedOperations` - a boolean indicating whether deprecated operations should be generated or skipped. Default is `true`
 - `operationNameTemplate` - Generate operation names using pattern. This must contain the string {operationName}. An example usage of this could be `{operationName}Async` to suffix all method names with Async. When using multiple interfaces with `ByEndpoint`, this is name of the Execute() method in the interface where all instances of the string '{operationName}' is replaced with 'Execute'
 - `optionalParameters` - Generate non-required parameters as nullable optional parameters

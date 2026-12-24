@@ -151,6 +151,7 @@ All diagnostics use the category `Refitter`.
 | `REFITTER009` | Warning | The project references Refit 17 or newer without `Refit.HttpClientFactory.Reflection`, so clients are registered with `AddRefitGeneratedClient`, but Refitter doesn't run Refit's source generator (`DisableRefitSourceGenerator` is set, or `Refitter.SourceGenerator.targets` isn't imported) |
 | `REFITTER010` | Warning | The project references Refit 17 or newer without `Refit.HttpClientFactory.Reflection` and `useMultipartFormObject` is enabled, but `[FormObject]` flattening needs Refit's reflection request builder |
 | `REFITTER011` | Warning | The project references Refit 17 or newer, clients are registered with `AddRefitGeneratedClient`, and `generateJsonSerializerContext` or `generateContracts` is disabled, so Refitter generates no JSON type metadata |
+| `REFITTER012` | Warning | One or more operation IDs specified in `includeOperationIds` were not found in the OpenAPI document |
 
 ## Telemetry
 

@@ -11,7 +11,8 @@ flowchart TD
     subgraph Create["RefitGenerator.CreateAsync"]
         L["Load OpenAPI document(s)<br/>OpenApiDocumentFactory"] --> F1["Filter by tags<br/>RefitDocumentFilter.FilterByTags"]
         F1 --> F2["Filter by path<br/>RefitDocumentFilter.FilterByPath"]
-        F2 --> T["Trim unused schemas<br/>SchemaCleaner (optional)"]
+        F2 --> F3["Filter by operation IDs<br/>RefitDocumentFilter.FilterByOperationIds"]
+        F3 --> T["Trim unused schemas<br/>SchemaCleaner (optional)"]
     end
 
     T --> RP
@@ -72,6 +73,7 @@ sequenceDiagram
     end
     Runner->>Runner: DetectWarnings (date format override, deprecated usePolly)
     Runner->>Runner: DetectPathFilteringDiagnostics (all paths filtered)
+    Runner->>Runner: DetectOperationIdFilteringDiagnostics (missing operation IDs)
     Runner-->>Host: RunResult(GeneratedFiles, Warnings, Diagnostics, Elapsed, ExitCode)
 ```
 
@@ -145,9 +147,10 @@ When `openApiPaths` lists several specifications, [`DocumentMerger`](https://git
 
 - **`RefitDocumentFilter.FilterByTags`** keeps only operations with one of the `includeTags`.
 - **`RefitDocumentFilter.FilterByPath`** keeps only paths matching one of the `includePathMatches` regular expressions (evaluated with a 1 second regex timeout).
+- **`RefitDocumentFilter.FilterByOperationIds`** keeps only operations whose `operationId` matches one of the `includeOperationIds` exactly (case-sensitive ordinal comparison); operations without an `operationId` are excluded when this filter is active.
 - **`SchemaCleaner.RemoveUnreferencedSchema`** runs when `trimUnusedSchema` is enabled. [`SchemaWalker`](https://github.com/christianhelle/refitter/blob/main/src/Refitter.Core/Schema/SchemaWalker.cs) collects every schema reachable from the remaining operations, and everything else is removed, except schemas matching `keepSchemaPatterns`. With `includeInheritanceHierarchy` disabled, discriminator mappings that point at removed types are pruned too.
 
-Each filter works on a clone of the document (`ToJson()` / `FromJsonAsync()`), so the original is never mutated. If path filtering removes every path, `RefitterRunner` reports an `AllPathsFiltered` diagnostic instead of silently producing an empty interface.
+Each filter works on a clone of the document (`ToJson()` / `FromJsonAsync()`), so the original is never mutated. If path filtering removes every path (checked immediately after `FilterByPath`), `RefitterRunner` reports an `AllPathsFiltered` diagnostic instead of silently producing an empty interface. If any requested `includeOperationIds` entry is missing, `RefitterRunner` reports an `OperationIdNotFound` warning diagnostic that distinguishes entries absent from the OpenAPI document (with a case-insensitive suggestion when available, trimming whitespace) from entries excluded by `includeTags` or `includePathMatches`.
 
 ## Preparing NSwag
 
@@ -295,9 +298,10 @@ After generation, `RefitterRunner` adds:
 | `WarningKind.DateFormatOverride` | `dateFormat` is set but ignored because `useIsoDateFormat` is enabled |
 | `WarningKind.DeprecatedSetting` | The deprecated `usePolly` setting is used |
 | `RunnerDiagnosticKind.AllPathsFiltered` | `includePathMatches` removed every path from the specification |
+| `RunnerDiagnosticKind.OperationIdNotFound` | One or more `includeOperationIds` entries were not found in the OpenAPI document |
 | Validation diagnostics | Errors and warnings from the optional `IValidator` |
 
-Hosts decide which of these to surface. On success, the CLI prints the configuration warnings and the all-paths-filtered warning; validation errors and warnings are only printed when validation fails. `Refitter.MSBuild` inherits that output through the CLI. The source generator reports error diagnostics as `REFITTER000` and the date-format warning as `REFITTER002`, but it does **not** report `AllPathsFiltered`, so a filter that removes every path silently produces an empty interface there.
+Hosts decide which of these to surface. On success, the CLI prints the configuration warnings, the all-paths-filtered warning, and missing operation ID warnings; validation errors and warnings are only printed when validation fails. `Refitter.MSBuild` inherits that output through the CLI. The source generator reports error diagnostics as `REFITTER000`, the date-format warning as `REFITTER002`, and missing operation ID warnings as `REFITTER012`, but it does **not** report `AllPathsFiltered`, so a filter that removes every path silently produces an empty interface there.
 
 ## Validation
 
