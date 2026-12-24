@@ -7,7 +7,7 @@ using NSwag;
 namespace Refitter.Core;
 
 /// <summary>
-/// Filters an OpenAPI document by tags and path patterns.
+/// Filters an OpenAPI document by tags, path patterns, and operation IDs.
 /// Each filter operation returns a new document without mutating the input.
 /// </summary>
 public static class RefitDocumentFilter
@@ -75,6 +75,48 @@ public static class RefitDocumentFilter
 
         foreach (string pathKey in paths)
             result.Paths.Remove(pathKey);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Removes operations from the document whose operation ID does not match any of the specified operation IDs.
+    /// Operations without an operation ID are excluded when filtering is active.
+    /// Returns a new document; the original is not modified.
+    /// </summary>
+    /// <param name="document">The OpenAPI document to filter.</param>
+    /// <param name="includeOperationIds">Operation IDs to include (exact ordinal match). When empty, all operations are kept.</param>
+    /// <returns>A new OpenAPI document with only matching operations.</returns>
+    public static OpenApiDocument FilterByOperationIds(OpenApiDocument document, string[] includeOperationIds)
+    {
+        if (document == null) throw new ArgumentNullException(nameof(document));
+        if (includeOperationIds == null) throw new ArgumentNullException(nameof(includeOperationIds));
+
+        if (includeOperationIds.Length == 0)
+            return document;
+
+        var includedSet = new HashSet<string>(includeOperationIds, StringComparer.Ordinal);
+        var result = CloneDocument(document);
+        var clonedPaths = result.Paths
+            .Where(pair => pair.Value != null)
+            .ToArray();
+
+        foreach (var path in clonedPaths)
+        {
+            var methods = path.Value
+                .Where(pair => pair.Value != null)
+                .ToArray();
+
+            foreach (var method in methods.Where(method =>
+                string.IsNullOrWhiteSpace(method.Value.OperationId) ||
+                !includedSet.Contains(method.Value.OperationId)))
+            {
+                path.Value.Remove(method.Key);
+            }
+
+            if (!path.Value.Any(pair => pair.Value != null))
+                result.Paths.Remove(path.Key);
+        }
 
         return result;
     }
