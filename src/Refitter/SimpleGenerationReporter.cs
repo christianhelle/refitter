@@ -140,18 +140,8 @@ internal sealed class SimpleGenerationReporter : IGenerationReporter
         Console.WriteLine();
     }
 
-    public void ReportOperationIdNotFoundWarnings(IReadOnlyList<string> warnings)
-    {
-        if (warnings.Count == 0)
-            return;
-
-        foreach (var warning in warnings)
-        {
-            Console.WriteLine($"WARNING: {ConsoleOutputSanitizer.SanitizeLine(warning)}");
-        }
-
-        Console.WriteLine();
-    }
+    public void ReportOperationIdNotFoundWarnings(IReadOnlyList<string> warnings) =>
+        OperationIdWarningWriter.Write(warnings, "WARNING: ");
 
     public void ReportSettingsFileGenerated(string settingsFilePath)
     {
