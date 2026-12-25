@@ -242,6 +242,9 @@ internal sealed class RichGenerationReporter : IGenerationReporter
         Console.WriteLine();
     }
 
+    public void ReportOperationIdNotFoundWarnings(IReadOnlyList<string> warnings) =>
+        OperationIdWarningWriter.Write(warnings, "⚠️ WARNING: ");
+
     public void ReportSettingsFileGenerated(string settingsFilePath)
     {
         var fileName = Path.GetFileName(settingsFilePath);

@@ -410,6 +410,10 @@ internal sealed class RefitterSourceGenerator : IIncrementalGenerator
                 {
                     diagnostics.Add(CreateErrorDiagnostic(ConsoleOutputSanitizer.SanitizeLine(diagnostic.Message)));
                 }
+                else if (diagnostic.Kind == RunnerDiagnosticKind.OperationIdNotFound)
+                {
+                    diagnostics.Add(CreateOperationIdNotFoundDiagnostic(ConsoleOutputSanitizer.SanitizeLine(diagnostic.Message)));
+                }
             }
 
             var sources = new List<GeneratedSource>();
@@ -560,6 +564,13 @@ internal sealed class RefitterSourceGenerator : IIncrementalGenerator
             "REFITTER008",
             "System.Text.Json source generator not found",
             "Refitter could not find the System.Text.Json source generator, so the generated JsonSerializerContext was not implemented. Target .NET 6 or later, or add a PackageReference to System.Text.Json.",
+            DiagnosticSeverity.Warning);
+
+    private static GeneratedDiagnostic CreateOperationIdNotFoundDiagnostic(string message) =>
+        new(
+            "REFITTER012",
+            "Operation ID not found",
+            message,
             DiagnosticSeverity.Warning);
 
     private static GeneratedDiagnostic CreateErrorDiagnostic(string message) =>

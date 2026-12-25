@@ -71,6 +71,8 @@ public class RefitterRunner
 
             DetectPathFilteringDiagnostics(settings, generator, diagnostics);
 
+            DetectOperationIdFilteringDiagnostics(settings, generator, diagnostics);
+
             stopwatch.Stop();
 
             return new RunResult(
@@ -160,8 +162,7 @@ public class RefitterRunner
         RefitGenerator generator,
         List<RunnerDiagnostic> diagnostics)
     {
-        if (settings.IncludePathMatches.Length > 0 &&
-            generator.OpenApiDocument.Paths.Count == 0)
+        if (generator.AllPathsFilteredByPathMatch)
         {
             diagnostics.Add(new RunnerDiagnostic(
                 $"All paths were filtered out by include path patterns: [{string.Join(", ", settings.IncludePathMatches)}]",
@@ -170,6 +171,65 @@ public class RefitterRunner
                 Kind = RunnerDiagnosticKind.AllPathsFiltered,
             });
         }
+    }
+
+    private static void DetectOperationIdFilteringDiagnostics(
+        RefitGeneratorSettings settings,
+        RefitGenerator generator,
+        List<RunnerDiagnostic> diagnostics)
+    {
+        if (settings.IncludeOperationIds is not { Length: > 0 })
+            return;
+
+        HashSet<string> availableIds = generator.AvailableOperationIds;
+        HashSet<string> documentIds = generator.DocumentOperationIds;
+        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (string requestedId in settings.IncludeOperationIds)
+        {
+            string normalizedId = requestedId ?? string.Empty;
+            if (!seen.Add(normalizedId))
+                continue;
+
+            if (!string.IsNullOrWhiteSpace(normalizedId) && availableIds.Contains(normalizedId))
+                continue;
+
+            string message = FormatOperationIdNotFoundMessage(normalizedId, availableIds, documentIds);
+            diagnostics.Add(new RunnerDiagnostic(message, IsError: false)
+            {
+                Kind = RunnerDiagnosticKind.OperationIdNotFound,
+            });
+        }
+    }
+
+    private static string FormatOperationIdNotFoundMessage(
+        string normalizedId,
+        HashSet<string> availableIds,
+        HashSet<string> documentIds)
+    {
+        if (!string.IsNullOrWhiteSpace(normalizedId) && documentIds.Contains(normalizedId))
+        {
+            return $"Operation ID '{normalizedId}' exists in the OpenAPI document, " +
+                "but was excluded by includeTags or includePathMatches.";
+        }
+
+        string trimmed = normalizedId.Trim();
+        string[] caseInsensitiveMatches = string.IsNullOrWhiteSpace(trimmed)
+            ? Array.Empty<string>()
+            : availableIds
+                .Where(id => string.Equals(id, trimmed, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(id => id, StringComparer.Ordinal)
+                .ToArray();
+
+        return caseInsensitiveMatches.Length switch
+        {
+            1 => $"Operation ID '{normalizedId}' was not found in the OpenAPI document. " +
+                $"Did you mean '{caseInsensitiveMatches[0]}'? (operationId matching is exact and case-sensitive)",
+            > 1 => $"Operation ID '{normalizedId}' was not found in the OpenAPI document. " +
+                $"Did you mean one of: {string.Join(", ", caseInsensitiveMatches.Select(id => $"'{id}'"))}? " +
+                "(operationId matching is exact and case-sensitive)",
+            _ => $"Operation ID '{normalizedId}' was not found in the OpenAPI document.",
+        };
     }
 
     internal static string[] GetOpenApiPaths(RefitGeneratorSettings settings)

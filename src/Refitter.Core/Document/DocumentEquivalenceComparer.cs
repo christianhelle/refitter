@@ -167,10 +167,10 @@ internal sealed class DocumentEquivalenceComparer
     public static string CreateOpenApiJson(object value)
         => value switch
         {
-            OpenApiDocument document => document.ToJson(),
-            JsonSchema schema => CreateDocumentWithSchema(schema).ToJson(),
-            NSwag.OpenApiPathItem pathItem => CreateDocumentWithPath(pathItem).ToJson(),
-            NSwag.OpenApiSecurityScheme securityScheme => CreateDocumentWithSecurityScheme(securityScheme).ToJson(),
+            OpenApiDocument document => RefitDocumentFilter.SerializeWithoutGeneratingOperationIds(document),
+            JsonSchema schema => RefitDocumentFilter.SerializeWithoutGeneratingOperationIds(CreateDocumentWithSchema(schema)),
+            NSwag.OpenApiPathItem pathItem => RefitDocumentFilter.SerializeWithoutGeneratingOperationIds(CreateDocumentWithPath(pathItem)),
+            NSwag.OpenApiSecurityScheme securityScheme => RefitDocumentFilter.SerializeWithoutGeneratingOperationIds(CreateDocumentWithSecurityScheme(securityScheme)),
             _ => JsonConvert.SerializeObject(value, Formatting.None)
         };
 

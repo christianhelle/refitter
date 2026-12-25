@@ -78,6 +78,70 @@ public class ConsoleOutputInjectionTests
         exitCode.Should().Be(0);
     }
 
+    [TestMethod]
+    public void Simple_Reporter_Sanitizes_OperationIdNotFound_Warning()
+    {
+        var output = CaptureConsoleOutput(() =>
+            new SimpleGenerationReporter().ReportOperationIdNotFoundWarnings(
+                ["Operation ID 'bad\r\n##vso[task.uploadfile]secret\r\n##teamcity[testFailed]' was not found."]));
+
+        output.Should().StartWith("WARNING: ");
+        output.Should().NotContain("##vso[");
+        output.Should().NotContain("##teamcity[");
+    }
+
+    [TestMethod]
+    public void Rich_Reporter_Sanitizes_OperationIdNotFound_Warning()
+    {
+        var output = CaptureConsoleOutput(() =>
+            new RichGenerationReporter().ReportOperationIdNotFoundWarnings(
+                ["Operation ID 'bad\r\n##vso[task.uploadfile]secret\r\n##teamcity[testFailed]' was not found."]));
+
+        output.Should().Contain("WARNING: ");
+        output.Should().NotContain("##vso[");
+        output.Should().NotContain("##teamcity[");
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void Reporter_Writes_Nothing_For_Empty_OperationIdNotFound_Warnings(bool simple)
+    {
+        IGenerationReporter reporter = simple
+            ? new SimpleGenerationReporter()
+            : new RichGenerationReporter();
+
+        var output = CaptureConsoleOutput(() => reporter.ReportOperationIdNotFoundWarnings([]));
+
+        output.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void Silent_Reporter_Writes_Nothing_For_OperationIdNotFound_Warnings()
+    {
+        var output = CaptureConsoleOutput(() =>
+            new SilentGenerationReporter().ReportOperationIdNotFoundWarnings(
+                ["Operation ID 'getPets' was not found."]));
+
+        output.Should().BeEmpty();
+    }
+
+    private static string CaptureConsoleOutput(Action action)
+    {
+        var originalOut = Console.Out;
+        var capture = new StringWriter();
+        try
+        {
+            Console.SetOut(capture);
+            action();
+            return capture.ToString();
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+    }
+
     private static async Task<(int ExitCode, string Output)> RunSimpleAsync(string spec)
     {
         var workspace = Path.Combine(
