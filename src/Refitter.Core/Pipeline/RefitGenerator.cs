@@ -71,11 +71,15 @@ public class RefitGenerator(
         var processed = RefitDocumentFilter.FilterByTags(openApiDocument, settings.IncludeTags);
         processed = RefitDocumentFilter.FilterByPath(processed, settings.IncludePathMatches);
         var allPathsFilteredByPathMatch = settings.IncludePathMatches is { Length: > 0 } && processed.Paths.Count == 0;
-        var availableOperationIds = includeOperationIds.Length > 0
-            ? (settings.IncludeTags is { Length: > 0 } || settings.IncludePathMatches is { Length: > 0 }
+        HashSet<string> availableOperationIds = new HashSet<string>(StringComparer.Ordinal);
+        if (includeOperationIds.Length > 0)
+        {
+            bool hasPriorFilter = settings.IncludeTags is { Length: > 0 } ||
+                settings.IncludePathMatches is { Length: > 0 };
+            availableOperationIds = hasPriorFilter
                 ? CollectOperationIds(processed)
-                : documentOperationIds)
-            : new HashSet<string>(StringComparer.Ordinal);
+                : documentOperationIds;
+        }
         processed = RefitDocumentFilter.FilterByOperationIds(processed, includeOperationIds);
         processed = await CleanSchemaAsync(
                 processed,
@@ -92,24 +96,15 @@ public class RefitGenerator(
         };
     }
 
-    private static HashSet<string> CollectOperationIds(OpenApiDocument document)
-    {
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var path in document.Paths)
-        {
-            if (path.Value == null)
-                continue;
-
-            foreach (var method in path.Value)
-            {
-                var operationId = method.Value?.OperationId;
-                if (!string.IsNullOrWhiteSpace(operationId))
-                    ids.Add(operationId!);
-            }
-        }
-
-        return ids;
-    }
+    private static HashSet<string> CollectOperationIds(OpenApiDocument document) =>
+        new(
+            document.Paths.Values
+                .Where(pathItem => pathItem != null)
+                .SelectMany(pathItem => pathItem.Values)
+                .Select(operation => operation?.OperationId)
+                .OfType<string>()
+                .Where(operationId => !string.IsNullOrWhiteSpace(operationId)),
+            StringComparer.Ordinal);
 
     /// <summary>
     /// Reads the OpenAPI documents of the settings, and every file they reference, once.
