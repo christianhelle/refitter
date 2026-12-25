@@ -148,6 +148,71 @@ paths:
     }
 
     [TestMethod]
+    public async Task CreateAsync_WithMergedSpecsAndDuplicatePathWithoutOperationId_ExcludesSyntheticOperationId()
+    {
+        const string firstSpec = """
+            openapi: '3.0.1'
+            info:
+              title: 'First API'
+              version: '1.0'
+            paths:
+              /pets:
+                get:
+                  responses:
+                    '200':
+                      description: 'ok'
+            """;
+        const string secondSpec = """
+            openapi: '3.0.1'
+            info:
+              title: 'Second API'
+              version: '1.0'
+            paths:
+              /pets:
+                get:
+                  responses:
+                    '200':
+                      description: 'ok'
+              /items:
+                get:
+                  operationId: 'GetItems'
+                  responses:
+                    '200':
+                      description: 'ok'
+            """;
+
+        string firstFile = await SwaggerFileHelper.CreateSwaggerFile(firstSpec);
+        string secondFile = await SwaggerFileHelper.CreateSwaggerFile(secondSpec);
+        try
+        {
+            RefitGeneratorSettings settings = new RefitGeneratorSettings
+            {
+                OpenApiPaths = [firstFile, secondFile],
+                Namespace = "PipelineTest",
+                IncludeOperationIds = ["pets"]
+            };
+
+            RefitGenerator generator = await RefitGenerator.CreateAsync(settings);
+
+            generator.OpenApiDocument.Paths.Should().BeEmpty();
+            generator.DocumentOperationIds.Should().NotContain("pets");
+            generator.AvailableOperationIds.Should().NotContain("pets");
+        }
+        finally
+        {
+            foreach (string file in new[] { firstFile, secondFile })
+            {
+                if (File.Exists(file))
+                    File.Delete(file);
+
+                string? directory = Path.GetDirectoryName(file);
+                if (directory != null && Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
+        }
+    }
+
+    [TestMethod]
     public async Task CreateAsync_FilterByTags_PreservesOnlyMatchingPaths()
     {
         var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(OpenApiSpec);
