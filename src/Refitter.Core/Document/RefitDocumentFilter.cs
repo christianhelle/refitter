@@ -141,13 +141,7 @@ public static class RefitDocumentFilter
             }
         }
 
-        // OpenApiDocument.ToJson() calls GenerateOperationIds() first, which writes synthetic
-        // operationIds into the source document and renames colliding ones. Serialize without it.
-        string json = JsonSchemaSerialization.ToJson(
-            document,
-            document.SchemaType,
-            OpenApiDocument.GetJsonSerializerContractResolver(document.SchemaType),
-            Formatting.Indented);
+        string json = SerializeWithoutGeneratingOperationIds(document);
 
         OpenApiDocument clone;
         try
@@ -177,4 +171,13 @@ public static class RefitDocumentFilter
 
         return clone;
     }
+
+    // OpenApiDocument.ToJson() calls GenerateOperationIds() first, which writes synthetic
+    // operationIds into the source document and renames colliding ones. Serialize without it.
+    internal static string SerializeWithoutGeneratingOperationIds(OpenApiDocument document) =>
+        JsonSchemaSerialization.ToJson(
+            document,
+            document.SchemaType,
+            OpenApiDocument.GetJsonSerializerContractResolver(document.SchemaType),
+            Formatting.Indented);
 }
