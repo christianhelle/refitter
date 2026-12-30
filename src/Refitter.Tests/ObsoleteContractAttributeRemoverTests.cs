@@ -171,6 +171,45 @@ public class ObsoleteContractAttributeRemoverTests
     }
 
     [TestMethod]
+    public void Removes_Obsolete_Attributes_In_Conditional_Compilation_Branches()
+    {
+        const string contracts = """
+            namespace TestNamespace
+            {
+            #if NET9_0_OR_GREATER
+                [System.Obsolete("new")]
+                public partial class Used
+                {
+                }
+            #else
+                [System.Obsolete("old")]
+                public partial class Used
+                {
+                }
+            #endif
+            }
+            """;
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
+
+        result.Should().Be(
+            """
+            namespace TestNamespace
+            {
+            #if NET9_0_OR_GREATER
+                public partial class Used
+                {
+                }
+            #else
+                public partial class Used
+                {
+                }
+            #endif
+            }
+            """);
+    }
+
+    [TestMethod]
     public void Returns_Contracts_Unchanged_Without_Interfaces()
     {
         ObsoleteContractAttributeRemover.Remove(Contracts, []).Should().Be(Contracts);

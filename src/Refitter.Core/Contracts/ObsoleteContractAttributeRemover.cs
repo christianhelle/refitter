@@ -28,15 +28,7 @@ internal static class ObsoleteContractAttributeRemover
 
         var tree = CSharpSyntaxTree.ParseText(contracts);
         var text = tree.GetText();
-        var removalSpans = tree.GetRoot()
-            .DescendantNodes()
-            .OfType<BaseTypeDeclarationSyntax>()
-            .Where(declaration => referencedIdentifiers.Contains(declaration.Identifier.ValueText))
-            .SelectMany(declaration => declaration.AttributeLists)
-            .Where(IsSystemObsoleteAttributeList)
-            .Select(attributeList => TryGetLineRemovalSpan(text, attributeList))
-            .Where(span => span.HasValue)
-            .Select(span => span!.Value)
+        var removalSpans = FindObsoleteAttributeRemovalSpans(tree.GetRoot(), 0, text, referencedIdentifiers)
             .OrderBy(span => span.Start)
             .ToArray();
 
@@ -63,11 +55,48 @@ internal static class ObsoleteContractAttributeRemover
         attributeList.Attributes.Count == 1 &&
         attributeList.Attributes[0].Name.ToString() == "System.Obsolete";
 
-    private static TextSpan? TryGetLineRemovalSpan(SourceText text, AttributeListSyntax attributeList)
+    private static IEnumerable<TextSpan> FindObsoleteAttributeRemovalSpans(
+        SyntaxNode root,
+        int offset,
+        SourceText text,
+        HashSet<string> referencedIdentifiers)
     {
-        var startLine = text.Lines.GetLineFromPosition(attributeList.SpanStart);
-        var endPosition = attributeList.Span.End;
-        if (!IsWhitespace(text, startLine.Start, attributeList.SpanStart))
+        foreach (var declaration in root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+        {
+            if (!referencedIdentifiers.Contains(declaration.Identifier.ValueText))
+                continue;
+
+            foreach (var attributeList in declaration.AttributeLists.Where(IsSystemObsoleteAttributeList))
+            {
+                var span = TryGetLineRemovalSpan(text, attributeList.Span, offset);
+                if (span.HasValue)
+                    yield return span.Value;
+            }
+        }
+
+        foreach (var trivia in root.DescendantTrivia())
+        {
+            if (!trivia.IsKind(SyntaxKind.DisabledTextTrivia))
+                continue;
+
+            var disabledRoot = CSharpSyntaxTree.ParseText(trivia.ToString()).GetRoot();
+            foreach (var span in FindObsoleteAttributeRemovalSpans(
+                disabledRoot,
+                offset + trivia.SpanStart,
+                text,
+                referencedIdentifiers))
+            {
+                yield return span;
+            }
+        }
+    }
+
+    private static TextSpan? TryGetLineRemovalSpan(SourceText text, TextSpan attributeSpan, int offset)
+    {
+        var startPosition = offset + attributeSpan.Start;
+        var endPosition = offset + attributeSpan.End;
+        var startLine = text.Lines.GetLineFromPosition(startPosition);
+        if (!IsWhitespace(text, startLine.Start, startPosition))
         {
             return null;
         }
