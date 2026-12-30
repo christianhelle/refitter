@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Bump System.Text.Json to 10.0.16, 11.0.1 ([#1489](https://github.com/christianhelle/refitter/pull/1489)) (@dependabot[bot])
 - Honor readOnly and writeOnly direction on shared DTO properties ([#1499](https://github.com/christianhelle/refitter/pull/1499)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject redirects to another host while downloading remote documents ([#1493](https://github.com/christianhelle/refitter/pull/1493)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject external references while cloning a filtered document ([#1498](https://github.com/christianhelle/refitter/pull/1498)) ([@christianhelle](https://github.com/christianhelle/))
