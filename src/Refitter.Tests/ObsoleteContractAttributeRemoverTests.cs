@@ -245,6 +245,28 @@ public class ObsoleteContractAttributeRemoverTests
     }
 
     [TestMethod]
+    [DataRow("#pragma warning disable CS8618")]
+    [DataRow("#region Obsolete")]
+    public void Keeps_Multiline_Obsolete_Attribute_Containing_Directive(string directive)
+    {
+        var contracts = $$"""
+            namespace TestNamespace
+            {
+                [System.Obsolete(
+            {{directive}}
+                    "use E")]
+                public partial class Used
+                {
+                }
+            }
+            """;
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
+
+        result.Should().Be(contracts);
+    }
+
+    [TestMethod]
     public void Returns_Contracts_Unchanged_Without_Interfaces()
     {
         ObsoleteContractAttributeRemover.Remove(Contracts, []).Should().Be(Contracts);

@@ -27,9 +27,14 @@ internal static class ObsoleteContractAttributeRemover
             return contracts;
 
         var tree = CSharpSyntaxTree.ParseText(contracts);
+        var directives = tree.GetRoot()
+            .DescendantTrivia()
+            .Select(trivia => trivia.GetStructure())
+            .OfType<DirectiveTriviaSyntax>()
+            .ToArray();
         // Rewriting files with conditional compilation is unsafe because only one branch is
         // tokenized, and directives inside text can shift branch boundaries between builds.
-        if (tree.GetRoot().DescendantTrivia().Any(IsConditionalDirective))
+        if (directives.Any(IsConditionalDirective))
             return contracts;
 
         var text = tree.GetText();
@@ -40,7 +45,7 @@ internal static class ObsoleteContractAttributeRemover
             .SelectMany(declaration => declaration.AttributeLists)
             .Where(IsSystemObsoleteAttributeList)
             .Select(attributeList => TryGetLineRemovalSpan(text, attributeList.Span))
-            .Where(span => span.HasValue)
+            .Where(span => span.HasValue && !directives.Any(directive => directive.Span.IntersectsWith(span.Value)))
             .Select(span => span!.Value)
             .OrderBy(span => span.Start)
             .ToArray();
@@ -68,9 +73,9 @@ internal static class ObsoleteContractAttributeRemover
         attributeList.Attributes.Count == 1 &&
         attributeList.Attributes[0].Name.ToString() == "System.Obsolete";
 
-    private static bool IsConditionalDirective(SyntaxTrivia trivia)
+    private static bool IsConditionalDirective(DirectiveTriviaSyntax directive)
     {
-        switch (trivia.GetStructure())
+        switch (directive)
         {
             case IfDirectiveTriviaSyntax:
             case ElifDirectiveTriviaSyntax:
