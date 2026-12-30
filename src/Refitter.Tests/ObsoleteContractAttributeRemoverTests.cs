@@ -144,6 +144,129 @@ public class ObsoleteContractAttributeRemoverTests
     }
 
     [TestMethod]
+    public void Removes_Multiline_Obsolete_Attribute()
+    {
+        const string contracts = """
+            namespace TestNamespace
+            {
+                [System.Obsolete(
+                    "use E")]
+                public partial class Used
+                {
+                }
+            }
+            """;
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
+
+        result.Should().Be(
+            """
+            namespace TestNamespace
+            {
+                public partial class Used
+                {
+                }
+            }
+            """);
+    }
+
+    [TestMethod]
+    public void Returns_Contracts_Unchanged_When_Preprocessor_Directives_Are_Present()
+    {
+        const string contracts = """
+            namespace TestNamespace
+            {
+            #if NET9_0_OR_GREATER
+                [System.Obsolete("new")]
+                public partial class Used
+                {
+                }
+            #else
+                [System.Obsolete("old")]
+                public partial class Used
+                {
+                }
+            #endif
+            }
+            """;
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
+
+        result.Should().Be(contracts);
+    }
+
+    [TestMethod]
+    public void Does_Not_Remove_Obsolete_Attribute_Inside_String_Across_Preprocessor_Branches()
+    {
+        const string contracts = """
+            namespace TestNamespace
+            {
+            #if NET8_0_OR_GREATER
+                public enum Kind
+                {
+                    [System.Runtime.Serialization.EnumMember(Value = @"start
+            #endif
+            [System.Obsolete]
+            public class Task {}
+            #if NET8_0_OR_GREATER
+            end")]
+                    A = 0,
+                }
+            #endif
+            }
+            """;
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
+
+        result.Should().Be(contracts);
+    }
+
+    [TestMethod]
+    public void Removes_Obsolete_Attribute_When_Warning_Pragmas_Are_Present()
+    {
+        const string contracts = """
+            #pragma warning disable 612
+            namespace TestNamespace
+            {
+                [System.Obsolete("use E")]
+                public partial class Used
+                {
+                }
+            }
+            #pragma warning restore 612
+            """;
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
+
+        result.Should().NotContain("[System.Obsolete(\"use E\")]");
+        result.Should().Contain("#pragma warning disable 612");
+        result.Should().Contain("#pragma warning restore 612");
+        result.Should().Contain("public partial class Used");
+    }
+
+    [TestMethod]
+    [DataRow("#pragma warning disable CS8618")]
+    [DataRow("#region Obsolete")]
+    public void Keeps_Multiline_Obsolete_Attribute_Containing_Directive(string directive)
+    {
+        var contracts = $$"""
+            namespace TestNamespace
+            {
+                [System.Obsolete(
+            {{directive}}
+                    "use E")]
+                public partial class Used
+                {
+                }
+            }
+            """;
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
+
+        result.Should().Be(contracts);
+    }
+
+    [TestMethod]
     public void Returns_Contracts_Unchanged_Without_Interfaces()
     {
         ObsoleteContractAttributeRemover.Remove(Contracts, []).Should().Be(Contracts);
@@ -159,5 +282,30 @@ public class ObsoleteContractAttributeRemoverTests
         result.Should().NotContain("[System.Obsolete(\"use E\")]");
         result.Should().Contain("[System.Obsolete]\r\n    public partial class Unused");
         result.Should().Contain("\"14.7.1.0\")]\r\n    public partial class Used\r\n");
+    }
+
+    [TestMethod]
+    public void Does_Not_Remove_Obsolete_Attribute_Text_Inside_String_Literals()
+    {
+        const string contracts = """
+            namespace TestNamespace
+            {
+                public enum Kind
+                {
+                    [System.Runtime.Serialization.EnumMember(Value = @")] A = 0 } /*]
+                public class Task
+                [System.Obsolete(")]
+                    [System.Runtime.Serialization.EnumMember(Value = @")] A = 0 } /*]
+                public class Task
+                [System.Obsolete(")]
+                    A = 0,
+                }
+            }
+            """;
+        const string interfaceCode = "public interface IApi { Task<Kind> Get(); }";
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [interfaceCode]);
+
+        result.Should().Be(contracts);
     }
 }
