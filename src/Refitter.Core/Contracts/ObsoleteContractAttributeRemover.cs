@@ -1,6 +1,8 @@
-using System.Text.RegularExpressions;
+using System.Text;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace Refitter.Core;
 
@@ -11,12 +13,6 @@ namespace Refitter.Core;
 /// </summary>
 internal static class ObsoleteContractAttributeRemover
 {
-    private static readonly Regex ObsoleteTypeAttributeRegex = new(
-        @"^[ \t]*\[System\.Obsolete(?:\([^\r\n]*\))?\][ \t]*\r?\n" +
-        @"(?=(?:[ \t]*\[[^\r\n]*\][ \t]*\r?\n)*[ \t]*(?:public|internal) (?:(?:abstract|sealed|partial) )*(?:class|record|struct|enum) (?<name>\w+))",
-        RegexOptions.Compiled | RegexOptions.Multiline,
-        TimeSpan.FromSeconds(5));
-
     public static string Remove(string contracts, IEnumerable<string> interfaceCode)
     {
         // Names in syntax only, so route templates, header values and comments don't count as usages
@@ -27,10 +23,67 @@ internal static class ObsoleteContractAttributeRemover
                 .Select(name => name.Identifier.ValueText),
             StringComparer.Ordinal);
 
-        return ObsoleteTypeAttributeRegex.Replace(
-            contracts,
-            match => referencedIdentifiers.Contains(match.Groups["name"].Value)
-                ? string.Empty
-                : match.Value);
+        if (referencedIdentifiers.Count == 0)
+            return contracts;
+
+        var tree = CSharpSyntaxTree.ParseText(contracts);
+        var text = tree.GetText();
+        var removalSpans = tree.GetRoot()
+            .DescendantNodes()
+            .OfType<BaseTypeDeclarationSyntax>()
+            .Where(declaration => referencedIdentifiers.Contains(declaration.Identifier.ValueText))
+            .SelectMany(declaration => declaration.AttributeLists)
+            .Where(IsSystemObsoleteAttributeList)
+            .Select(attributeList => TryGetLineRemovalSpan(text, attributeList))
+            .Where(span => span.HasValue)
+            .Select(span => span!.Value)
+            .OrderBy(span => span.Start)
+            .ToArray();
+
+        if (removalSpans.Length == 0)
+            return contracts;
+
+        var result = new StringBuilder(contracts.Length);
+        var position = 0;
+        foreach (var span in removalSpans)
+        {
+            if (span.Start < position)
+                continue;
+
+            result.Append(text.ToString(TextSpan.FromBounds(position, span.Start)));
+            position = span.End;
+        }
+
+        result.Append(text.ToString(TextSpan.FromBounds(position, text.Length)));
+        return result.ToString();
+    }
+
+    private static bool IsSystemObsoleteAttributeList(AttributeListSyntax attributeList) =>
+        attributeList.Target is null &&
+        attributeList.Attributes.Count == 1 &&
+        attributeList.Attributes[0].Name.ToString() == "System.Obsolete";
+
+    private static TextSpan? TryGetLineRemovalSpan(SourceText text, AttributeListSyntax attributeList)
+    {
+        var line = text.Lines.GetLineFromPosition(attributeList.SpanStart);
+        if (!IsWhitespace(text, line.Start, attributeList.SpanStart) ||
+            !IsWhitespace(text, attributeList.Span.End, line.End))
+        {
+            return null;
+        }
+
+        return TextSpan.FromBounds(line.Start, line.EndIncludingLineBreak);
+    }
+
+    private static bool IsWhitespace(SourceText text, int start, int end)
+    {
+        for (var i = start; i < end; i++)
+        {
+            var c = text[i];
+            if (c != ' ' && c != '\t')
+                return false;
+        }
+
+        return true;
     }
 }

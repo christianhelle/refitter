@@ -160,4 +160,29 @@ public class ObsoleteContractAttributeRemoverTests
         result.Should().Contain("[System.Obsolete]\r\n    public partial class Unused");
         result.Should().Contain("\"14.7.1.0\")]\r\n    public partial class Used\r\n");
     }
+
+    [TestMethod]
+    public void Does_Not_Remove_Obsolete_Attribute_Text_Inside_String_Literals()
+    {
+        const string contracts = """
+            namespace TestNamespace
+            {
+                public enum Kind
+                {
+                    [System.Runtime.Serialization.EnumMember(Value = @")] A = 0 } /*]
+                public class Task
+                [System.Obsolete(")]
+                    [System.Runtime.Serialization.EnumMember(Value = @")] A = 0 } /*]
+                public class Task
+                [System.Obsolete(")]
+                    A = 0,
+                }
+            }
+            """;
+        const string interfaceCode = "public interface IApi { Task<Kind> Get(); }";
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [interfaceCode]);
+
+        result.Should().Be(contracts);
+    }
 }
