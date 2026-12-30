@@ -144,6 +144,33 @@ public class ObsoleteContractAttributeRemoverTests
     }
 
     [TestMethod]
+    public void Removes_Multiline_Obsolete_Attribute()
+    {
+        const string contracts = """
+            namespace TestNamespace
+            {
+                [System.Obsolete(
+                    "use E")]
+                public partial class Used
+                {
+                }
+            }
+            """;
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
+
+        result.Should().Be(
+            """
+            namespace TestNamespace
+            {
+                public partial class Used
+                {
+                }
+            }
+            """);
+    }
+
+    [TestMethod]
     public void Returns_Contracts_Unchanged_Without_Interfaces()
     {
         ObsoleteContractAttributeRemover.Remove(Contracts, []).Should().Be(Contracts);

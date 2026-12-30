@@ -65,14 +65,20 @@ internal static class ObsoleteContractAttributeRemover
 
     private static TextSpan? TryGetLineRemovalSpan(SourceText text, AttributeListSyntax attributeList)
     {
-        var line = text.Lines.GetLineFromPosition(attributeList.SpanStart);
-        if (!IsWhitespace(text, line.Start, attributeList.SpanStart) ||
-            !IsWhitespace(text, attributeList.Span.End, line.End))
+        var startLine = text.Lines.GetLineFromPosition(attributeList.SpanStart);
+        var endPosition = attributeList.Span.End;
+        if (!IsWhitespace(text, startLine.Start, attributeList.SpanStart))
         {
             return null;
         }
 
-        return TextSpan.FromBounds(line.Start, line.EndIncludingLineBreak);
+        var endLine = text.Lines.GetLineFromPosition(endPosition - 1);
+        if (!IsWhitespace(text, endPosition, endLine.End))
+        {
+            return null;
+        }
+
+        return TextSpan.FromBounds(startLine.Start, endLine.EndIncludingLineBreak);
     }
 
     private static bool IsWhitespace(SourceText text, int start, int end)
