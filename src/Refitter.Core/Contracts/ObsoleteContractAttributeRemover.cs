@@ -1,5 +1,4 @@
 using System.Text;
-using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
@@ -26,9 +25,17 @@ internal static class ObsoleteContractAttributeRemover
         if (referencedIdentifiers.Count == 0)
             return contracts;
 
-        var tree = CSharpSyntaxTree.ParseText(contracts);
-        var text = tree.GetText();
-        var removalSpans = FindObsoleteAttributeRemovalSpans(tree.GetRoot(), 0, text, referencedIdentifiers)
+        var tree = CSharpSyntaxTree.ParseText(NeutralizePreprocessorDirectives(contracts));
+        var text = SourceText.From(contracts);
+        var removalSpans = tree.GetRoot()
+            .DescendantNodes()
+            .OfType<BaseTypeDeclarationSyntax>()
+            .Where(declaration => referencedIdentifiers.Contains(declaration.Identifier.ValueText))
+            .SelectMany(declaration => declaration.AttributeLists)
+            .Where(IsSystemObsoleteAttributeList)
+            .Select(attributeList => TryGetLineRemovalSpan(text, attributeList.Span))
+            .Where(span => span.HasValue)
+            .Select(span => span!.Value)
             .OrderBy(span => span.Start)
             .ToArray();
 
@@ -55,54 +62,63 @@ internal static class ObsoleteContractAttributeRemover
         attributeList.Attributes.Count == 1 &&
         attributeList.Attributes[0].Name.ToString() == "System.Obsolete";
 
-    private static IEnumerable<TextSpan> FindObsoleteAttributeRemovalSpans(
-        SyntaxNode root,
-        int offset,
-        SourceText text,
-        HashSet<string> referencedIdentifiers)
+    // Preprocessor directives are replaced with comments of the same length so all conditional
+    // branches are parsed together without letting strings in disabled branches fake directives.
+    private static string NeutralizePreprocessorDirectives(string source)
     {
-        foreach (var declaration in root.DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+        var result = new StringBuilder(source);
+        var position = 0;
+        while (position < source.Length)
         {
-            if (!referencedIdentifiers.Contains(declaration.Identifier.ValueText))
-                continue;
+            var lineEnd = position;
+            while (lineEnd < source.Length && source[lineEnd] != '\r' && source[lineEnd] != '\n')
+                lineEnd++;
 
-            foreach (var attributeList in declaration.AttributeLists.Where(IsSystemObsoleteAttributeList))
+            var firstNonWhitespace = position;
+            while (firstNonWhitespace < lineEnd &&
+                   (source[firstNonWhitespace] == ' ' || source[firstNonWhitespace] == '\t'))
             {
-                var span = TryGetLineRemovalSpan(text, attributeList.Span, offset);
-                if (span.HasValue)
-                    yield return span.Value;
+                firstNonWhitespace++;
             }
+
+            if (firstNonWhitespace < lineEnd &&
+                source[firstNonWhitespace] == '#' &&
+                IsDirectiveStart(source, firstNonWhitespace, lineEnd))
+            {
+                result[firstNonWhitespace] = '/';
+                result[firstNonWhitespace + 1] = '/';
+            }
+
+            if (lineEnd == source.Length)
+                break;
+
+            position = lineEnd + 1;
+            if (source[lineEnd] == '\r' && position < source.Length && source[position] == '\n')
+                position++;
         }
 
-        foreach (var trivia in root.DescendantTrivia())
-        {
-            if (!trivia.IsKind(SyntaxKind.DisabledTextTrivia))
-                continue;
-
-            var disabledRoot = CSharpSyntaxTree.ParseText(trivia.ToString()).GetRoot();
-            foreach (var span in FindObsoleteAttributeRemovalSpans(
-                disabledRoot,
-                offset + trivia.SpanStart,
-                text,
-                referencedIdentifiers))
-            {
-                yield return span;
-            }
-        }
+        return result.ToString();
     }
 
-    private static TextSpan? TryGetLineRemovalSpan(SourceText text, TextSpan attributeSpan, int offset)
+    private static bool IsDirectiveStart(string source, int hashPosition, int lineEnd)
     {
-        var startPosition = offset + attributeSpan.Start;
-        var endPosition = offset + attributeSpan.End;
-        var startLine = text.Lines.GetLineFromPosition(startPosition);
-        if (!IsWhitespace(text, startLine.Start, startPosition))
+        var position = hashPosition + 1;
+        while (position < lineEnd && (source[position] == ' ' || source[position] == '\t'))
+            position++;
+
+        return position < lineEnd && char.IsLetter(source[position]);
+    }
+
+    private static TextSpan? TryGetLineRemovalSpan(SourceText text, TextSpan attributeSpan)
+    {
+        var startLine = text.Lines.GetLineFromPosition(attributeSpan.Start);
+        if (!IsWhitespace(text, startLine.Start, attributeSpan.Start))
         {
             return null;
         }
 
-        var endLine = text.Lines.GetLineFromPosition(endPosition - 1);
-        if (!IsWhitespace(text, endPosition, endLine.End))
+        var endLine = text.Lines.GetLineFromPosition(attributeSpan.End - 1);
+        if (!IsWhitespace(text, attributeSpan.End, endLine.End))
         {
             return null;
         }

@@ -210,6 +210,32 @@ public class ObsoleteContractAttributeRemoverTests
     }
 
     [TestMethod]
+    public void Does_Not_Remove_Obsolete_Attribute_Inside_String_Across_Preprocessor_Branches()
+    {
+        const string contracts = """
+            namespace TestNamespace
+            {
+            #if NET8_0_OR_GREATER
+                public enum Kind
+                {
+                    [System.Runtime.Serialization.EnumMember(Value = @"start
+            #endif
+            [System.Obsolete]
+            public class Task {}
+            #if NET8_0_OR_GREATER
+            end")]
+                    A = 0,
+                }
+            #endif
+            }
+            """;
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
+
+        result.Should().Be(contracts);
+    }
+
+    [TestMethod]
     public void Returns_Contracts_Unchanged_Without_Interfaces()
     {
         ObsoleteContractAttributeRemover.Remove(Contracts, []).Should().Be(Contracts);
