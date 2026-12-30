@@ -222,6 +222,29 @@ public class ObsoleteContractAttributeRemoverTests
     }
 
     [TestMethod]
+    public void Removes_Obsolete_Attribute_When_Warning_Pragmas_Are_Present()
+    {
+        const string contracts = """
+            #pragma warning disable 612
+            namespace TestNamespace
+            {
+                [System.Obsolete("use E")]
+                public partial class Used
+                {
+                }
+            }
+            #pragma warning restore 612
+            """;
+
+        var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
+
+        result.Should().NotContain("[System.Obsolete(\"use E\")]");
+        result.Should().Contain("#pragma warning disable 612");
+        result.Should().Contain("#pragma warning restore 612");
+        result.Should().Contain("public partial class Used");
+    }
+
+    [TestMethod]
     public void Returns_Contracts_Unchanged_Without_Interfaces()
     {
         ObsoleteContractAttributeRemover.Remove(Contracts, []).Should().Be(Contracts);
