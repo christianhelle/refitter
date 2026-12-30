@@ -29,7 +29,7 @@ internal static class ObsoleteContractAttributeRemover
         var tree = CSharpSyntaxTree.ParseText(contracts);
         // Rewriting files with conditional compilation is unsafe because only one branch is
         // tokenized, and directives inside text can shift branch boundaries between builds.
-        if (tree.GetRoot().DescendantTrivia().Any(trivia => trivia.GetStructure() is DirectiveTriviaSyntax))
+        if (tree.GetRoot().DescendantTrivia().Any(IsConditionalDirective))
             return contracts;
 
         var text = tree.GetText();
@@ -67,6 +67,22 @@ internal static class ObsoleteContractAttributeRemover
         attributeList.Target is null &&
         attributeList.Attributes.Count == 1 &&
         attributeList.Attributes[0].Name.ToString() == "System.Obsolete";
+
+    private static bool IsConditionalDirective(SyntaxTrivia trivia)
+    {
+        switch (trivia.GetStructure())
+        {
+            case IfDirectiveTriviaSyntax:
+            case ElifDirectiveTriviaSyntax:
+            case ElseDirectiveTriviaSyntax:
+            case EndIfDirectiveTriviaSyntax:
+            case DefineDirectiveTriviaSyntax:
+            case UndefDirectiveTriviaSyntax:
+                return true;
+            default:
+                return false;
+        }
+    }
 
     private static TextSpan? TryGetLineRemovalSpan(SourceText text, TextSpan attributeSpan)
     {
