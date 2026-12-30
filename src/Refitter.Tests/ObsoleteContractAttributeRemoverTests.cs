@@ -171,7 +171,7 @@ public class ObsoleteContractAttributeRemoverTests
     }
 
     [TestMethod]
-    public void Removes_Obsolete_Attributes_In_Conditional_Compilation_Branches()
+    public void Returns_Contracts_Unchanged_When_Preprocessor_Directives_Are_Present()
     {
         const string contracts = """
             namespace TestNamespace
@@ -192,21 +192,7 @@ public class ObsoleteContractAttributeRemoverTests
 
         var result = ObsoleteContractAttributeRemover.Remove(contracts, [Interface]);
 
-        result.Should().Be(
-            """
-            namespace TestNamespace
-            {
-            #if NET9_0_OR_GREATER
-                public partial class Used
-                {
-                }
-            #else
-                public partial class Used
-                {
-                }
-            #endif
-            }
-            """);
+        result.Should().Be(contracts);
     }
 
     [TestMethod]

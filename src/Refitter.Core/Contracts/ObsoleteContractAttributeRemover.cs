@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
@@ -25,8 +26,13 @@ internal static class ObsoleteContractAttributeRemover
         if (referencedIdentifiers.Count == 0)
             return contracts;
 
-        var tree = CSharpSyntaxTree.ParseText(NeutralizePreprocessorDirectives(contracts));
-        var text = SourceText.From(contracts);
+        var tree = CSharpSyntaxTree.ParseText(contracts);
+        // Rewriting files with conditional compilation is unsafe because only one branch is
+        // tokenized, and directives inside text can shift branch boundaries between builds.
+        if (tree.GetRoot().DescendantTrivia().Any(trivia => trivia.GetStructure() is DirectiveTriviaSyntax))
+            return contracts;
+
+        var text = tree.GetText();
         var removalSpans = tree.GetRoot()
             .DescendantNodes()
             .OfType<BaseTypeDeclarationSyntax>()
@@ -61,53 +67,6 @@ internal static class ObsoleteContractAttributeRemover
         attributeList.Target is null &&
         attributeList.Attributes.Count == 1 &&
         attributeList.Attributes[0].Name.ToString() == "System.Obsolete";
-
-    // Preprocessor directives are replaced with comments of the same length so all conditional
-    // branches are parsed together without letting strings in disabled branches fake directives.
-    private static string NeutralizePreprocessorDirectives(string source)
-    {
-        var result = new StringBuilder(source);
-        var position = 0;
-        while (position < source.Length)
-        {
-            var lineEnd = position;
-            while (lineEnd < source.Length && source[lineEnd] != '\r' && source[lineEnd] != '\n')
-                lineEnd++;
-
-            var firstNonWhitespace = position;
-            while (firstNonWhitespace < lineEnd &&
-                   (source[firstNonWhitespace] == ' ' || source[firstNonWhitespace] == '\t'))
-            {
-                firstNonWhitespace++;
-            }
-
-            if (firstNonWhitespace < lineEnd &&
-                source[firstNonWhitespace] == '#' &&
-                IsDirectiveStart(source, firstNonWhitespace, lineEnd))
-            {
-                result[firstNonWhitespace] = '/';
-                result[firstNonWhitespace + 1] = '/';
-            }
-
-            if (lineEnd == source.Length)
-                break;
-
-            position = lineEnd + 1;
-            if (source[lineEnd] == '\r' && position < source.Length && source[position] == '\n')
-                position++;
-        }
-
-        return result.ToString();
-    }
-
-    private static bool IsDirectiveStart(string source, int hashPosition, int lineEnd)
-    {
-        var position = hashPosition + 1;
-        while (position < lineEnd && (source[position] == ' ' || source[position] == '\t'))
-            position++;
-
-        return position < lineEnd && char.IsLetter(source[position]);
-    }
 
     private static TextSpan? TryGetLineRemovalSpan(SourceText text, TextSpan attributeSpan)
     {
