@@ -1004,7 +1004,7 @@ paths:
         var baseDocument = await ParseJsonDocument(baseSpec);
         var secondaryDocument = await ParseJsonDocument(secondarySpec);
 
-        var act = () => InvokeMerge(baseDocument, secondaryDocument);
+        var act = () => Merger.Merge([baseDocument, secondaryDocument], MultipleInterfaces.ByTag);
 
         act.Should().Throw<InvalidOperationException>()
             .WithMessage("*'Billing API'*'Billing-API'*");
@@ -1058,10 +1058,69 @@ paths:
         var baseDocument = await ParseJsonDocument(baseSpec);
         var secondaryDocument = await ParseJsonDocument(secondarySpec);
 
-        var act = () => InvokeMerge(baseDocument, secondaryDocument);
+        var act = () => Merger.Merge([baseDocument, secondaryDocument], MultipleInterfaces.ByTag);
 
         act.Should().Throw<InvalidOperationException>()
             .WithMessage("*'Billing API'*'Billing-API'*");
+    }
+
+    [TestMethod]
+    public async Task Merge_Allows_Sanitized_Tag_Collision_When_Not_Grouping_By_Tag()
+    {
+        const string baseSpec = """
+            {
+              "openapi": "3.0.3",
+              "info": {
+                "title": "Trusted base",
+                "version": "1.0.0"
+              },
+              "tags": [
+                {
+                  "name": "Billing API",
+                  "description": "Trusted description"
+                }
+              ],
+              "paths": {}
+            }
+            """;
+
+        const string secondarySpec = """
+            {
+              "openapi": "3.0.3",
+              "info": {
+                "title": "Untrusted secondary",
+                "version": "1.0.0"
+              },
+              "tags": [
+                {
+                  "name": "Billing-API",
+                  "description": "Untrusted tag text"
+                }
+              ],
+              "paths": {
+                "/probe": {
+                  "get": {
+                    "tags": ["Billing-API"],
+                    "responses": {
+                      "200": {
+                        "description": "ok"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+        var baseDocument = await ParseJsonDocument(baseSpec);
+        var secondaryDocument = await ParseJsonDocument(secondarySpec);
+
+        var merged = Merger.Merge([baseDocument, secondaryDocument], MultipleInterfaces.Unset);
+
+        merged.Tags.Should().HaveCount(2);
+        merged.Tags.Should().Contain(t => t.Name == "Billing API");
+        merged.Tags.Should().Contain(t => t.Name == "Billing-API");
+        merged.Paths.Should().ContainKey("/probe");
     }
 
     [TestMethod]

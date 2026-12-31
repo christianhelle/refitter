@@ -19,13 +19,17 @@ internal sealed class DocumentMerger
     /// Merges multiple OpenAPI documents into a single document.
     /// </summary>
     /// <param name="documents">The array of OpenAPI documents to merge.</param>
+    /// <param name="multipleInterfaces">The requested interface grouping mode used to determine which merge validations apply.</param>
     /// <returns>A merged OpenAPI document containing all paths, schemas, and other elements from the input documents.</returns>
-    public OpenApiDocument Merge(OpenApiDocument[] documents)
+    public OpenApiDocument Merge(
+        OpenApiDocument[] documents,
+        MultipleInterfaces multipleInterfaces = MultipleInterfaces.Unset)
     {
         if (documents == null || documents.Length == 0)
             throw new ArgumentException("The documents parameter cannot be null or empty.", nameof(documents));
 
-        ValidateTagCollisions(documents);
+        if (multipleInterfaces == MultipleInterfaces.ByTag)
+            ValidateTagCollisions(documents);
 
         var baseDocument = CloneDocument(documents[0]);
         var tagNames = new HashSet<string>(baseDocument.Tags.Select(t => t.Name), StringComparer.Ordinal);

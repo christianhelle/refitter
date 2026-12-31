@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using Refitter.Core;
+using Refitter.Tests.Build;
 using Refitter.Tests.Resources;
 
 namespace Refitter.Tests.Scenarios;
@@ -68,6 +69,7 @@ public class TagCollisionDocumentationTests
     }
 
     [TestMethod]
+    [TestCategory("Integration")]
     public async Task Generated_ByTag_Interfaces_Allow_NonColliding_Tag()
     {
         var files = await CreateSettingsFiles(NonCollidingSecondarySpec);
@@ -78,6 +80,23 @@ public class TagCollisionDocumentationTests
 
         generatedCode.Should().Contain("IPublicAPI");
         generatedCode.Should().NotContain("tag-secret.md");
+        BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task Generated_Default_Interfaces_Allow_Sanitized_Tag_Collision()
+    {
+        var files = await CreateSettingsFiles(AttackerSecondarySpec);
+        var settings = CreateSettings(files);
+        settings.MultipleInterfaces = MultipleInterfaces.Unset;
+
+        var generator = await RefitGenerator.CreateAsync(settings);
+        var generatedCode = generator.Generate();
+
+        generatedCode.Should().Contain("Task Probe();");
+        generatedCode.Should().NotContain("tag-secret.md");
+        BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
     }
 
     private static RefitGeneratorSettings CreateSettings((string Base, string Secondary) files) =>

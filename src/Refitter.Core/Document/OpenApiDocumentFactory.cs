@@ -40,7 +40,7 @@ public static class OpenApiDocumentFactory
             sets[i] = await ReadAsync(paths[i], allowRemoteReferences, cancellationToken).ConfigureAwait(false);
         }
 
-        return await CreateAsync(sets, paths, cancellationToken).ConfigureAwait(false);
+        return await CreateAsync(sets, paths, MultipleInterfaces.Unset, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -49,11 +49,22 @@ public static class OpenApiDocumentFactory
     internal static Task<OpenApiDocument> CreateAsync(
         IReadOnlyList<DocumentSet> sets,
         CancellationToken cancellationToken = default) =>
-        CreateAsync(sets, sets.Select(set => set.RootDocumentPath ?? string.Empty).ToArray(), cancellationToken);
+        CreateAsync(sets, MultipleInterfaces.Unset, cancellationToken);
+
+    internal static Task<OpenApiDocument> CreateAsync(
+        IReadOnlyList<DocumentSet> sets,
+        MultipleInterfaces multipleInterfaces,
+        CancellationToken cancellationToken = default) =>
+        CreateAsync(
+            sets,
+            sets.Select(set => set.RootDocumentPath ?? string.Empty).ToArray(),
+            multipleInterfaces,
+            cancellationToken);
 
     private static async Task<OpenApiDocument> CreateAsync(
         IReadOnlyList<DocumentSet> sets,
         IReadOnlyList<string> paths,
+        MultipleInterfaces multipleInterfaces,
         CancellationToken cancellationToken)
     {
         if (sets.Count == 0)
@@ -68,7 +79,7 @@ public static class OpenApiDocumentFactory
                 : await DocumentLoader.ParseAsync(paths[i], sets[i], cancellationToken).ConfigureAwait(false);
         }
 
-        return documents.Length == 1 ? documents[0] : DocumentMerger.Merge(documents);
+        return documents.Length == 1 ? documents[0] : DocumentMerger.Merge(documents, multipleInterfaces);
     }
 
     /// <summary>
@@ -95,7 +106,7 @@ public static class OpenApiDocumentFactory
         CancellationToken cancellationToken = default)
     {
         var set = await ReadAsync(openApiPath, allowRemoteReferences, cancellationToken).ConfigureAwait(false);
-        return await CreateAsync(new[] { set }, new[] { openApiPath }, cancellationToken).ConfigureAwait(false);
+        return await CreateAsync(new[] { set }, new[] { openApiPath }, MultipleInterfaces.Unset, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
