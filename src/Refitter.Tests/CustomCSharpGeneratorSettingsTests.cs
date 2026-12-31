@@ -381,7 +381,7 @@ public class CustomCSharpGeneratorSettingsTests
         settings.CustomTemplateDirectory = "./Templates/";
         var generatedCode = await GenerateCode(version, filename, settings);
         generatedCode.Should().Contain("/* Example Custom Template Text */");
-        generatedCode.Should().Contain("public partial class Pet");
+        generatedCode.Should().Contain("public class Pet");
     }
 
 

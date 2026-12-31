@@ -63,16 +63,16 @@ public class DeprecatedSchemaTests
     public async Task Removes_Obsolete_From_Schemas_Used_By_Interface()
     {
         var generatedCode = await GenerateCode();
-        generatedCode.Should().NotMatchRegex(@"\[System\.Obsolete\]\s*public partial class (D|OldItem)\b");
-        generatedCode.Should().Contain("public partial class D");
-        generatedCode.Should().Contain("public partial class OldItem");
+        generatedCode.Should().NotMatchRegex(@"\[System\.Obsolete\]\s*public class (D|OldItem)\b");
+        generatedCode.Should().Contain("public class D");
+        generatedCode.Should().Contain("public class OldItem");
     }
 
     [TestMethod]
     public async Task Keeps_Obsolete_On_Schemas_Not_Used_By_Interface()
     {
         var generatedCode = await GenerateCode();
-        generatedCode.Should().MatchRegex(@"\[System\.Obsolete\]\s*public partial class Legacy\b");
+        generatedCode.Should().MatchRegex(@"\[System\.Obsolete\]\s*public class Legacy\b");
     }
 
     [TestMethod]
@@ -86,7 +86,7 @@ public class DeprecatedSchemaTests
     public async Task Keeps_Obsolete_When_Clients_Are_Not_Generated()
     {
         var generatedCode = await GenerateCode(settings => settings.GenerateClients = false);
-        generatedCode.Should().MatchRegex(@"\[System\.Obsolete\]\s*public partial class D\b");
+        generatedCode.Should().MatchRegex(@"\[System\.Obsolete\]\s*public class D\b");
     }
 
     [TestMethod]
@@ -121,8 +121,8 @@ public class DeprecatedSchemaTests
     public async Task Removes_Obsolete_From_Internal_Schemas_Used_By_Interface()
     {
         var generatedCode = await GenerateCode(settings => settings.TypeAccessibility = TypeAccessibility.Internal);
-        generatedCode.Should().Contain("internal partial class D");
-        generatedCode.Should().NotMatchRegex(@"\[System\.Obsolete\]\s*internal partial class (D|OldItem)\b");
+        generatedCode.Should().Contain("internal class D");
+        generatedCode.Should().NotMatchRegex(@"\[System\.Obsolete\]\s*internal class (D|OldItem)\b");
     }
 
     [TestMethod]

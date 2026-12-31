@@ -110,7 +110,7 @@ public class SchemaTypeNameSanitizationTests
         Regex.IsMatch(generatedCode, @"partial class\s*(?:\r?\n|\{)").Should().BeFalse();
         generatedCode.Should().NotContain("Task<>");
         generatedCode.Should().NotContain("LookUpErnResponse.");
-        generatedCode.Should().Contain($"partial class {SanitizedDtoName}");
+        generatedCode.Should().Contain($"class {SanitizedDtoName}");
         generatedCode.Should().Contain($"Task<{SanitizedDtoName}> LookUpErn(");
     }
 
@@ -129,8 +129,8 @@ public class SchemaTypeNameSanitizationTests
     {
         string generatedCode = await GenerateCode(OpenApiSpecWithCollision);
 
-        generatedCode.Should().Contain("partial class LookUpErnResponse");
-        generatedCode.Should().Contain("partial class LookUpErnResponse2");
+        generatedCode.Should().Contain("class LookUpErnResponse");
+        generatedCode.Should().Contain("class LookUpErnResponse2");
         generatedCode.Should().Contain("Task<LookUpErnResponse2> LookUpErn(");
         generatedCode.Should().Contain("Task<LookUpErnResponse> LookUpErnDirect(");
         BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();

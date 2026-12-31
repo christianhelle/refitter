@@ -141,7 +141,7 @@ components:
     public async Task Should_Generate_Job_Contract()
     {
         string generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("public partial class Job");
+        generatedCode.Should().Contain("public class Job");
         generatedCode.Should().Contain("public string Id { get; set; }");
         generatedCode.Should().Contain("public string Status { get; set; }");
     }

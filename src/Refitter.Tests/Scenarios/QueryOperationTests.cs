@@ -136,7 +136,7 @@ public class QueryOperationTests
         var generatedCode = await GenerateCode(
             settings => settings.ContractTypeSuffix = contractTypeSuffix,
             WithContractNamed("QueryMethodAttribute"));
-        generatedCode.Should().Contain($"partial class QueryMethodAttribute{contractTypeSuffix}");
+        generatedCode.Should().Contain($"class QueryMethodAttribute{contractTypeSuffix}");
         generatedCode.Should().Contain("sealed class QueryMethod2Attribute : global::Refit.HttpMethodAttribute");
         generatedCode.Should().Contain("[QueryMethod2Attribute(\"/items\")]");
         BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
@@ -149,7 +149,7 @@ public class QueryOperationTests
         var generatedCode = await GenerateCode(
             settings => settings.ContractTypeSuffix = "Dto",
             WithContractNamed("QueryMethod"));
-        generatedCode.Should().Contain("partial class QueryMethodDto");
+        generatedCode.Should().Contain("class QueryMethodDto");
         generatedCode.Should().Contain("[QueryMethodAttribute(\"/items\")]");
         BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
     }
