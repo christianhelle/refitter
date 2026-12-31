@@ -12,7 +12,7 @@ namespace Refitter.Core;
 /// attach a description (since a sibling <c>description</c> next to a <c>$ref</c>
 /// is not allowed in OpenAPI 3.0). NSwag treats every <c>allOf</c> as
 /// composition and would otherwise generate a class deriving from the primitive
-/// type, e.g. <c>public partial class Parent : string</c>, which is invalid C#
+/// type, e.g. <c>public class Parent : string</c>, which is invalid C#
 /// because <see cref="string"/> and the other primitive types are sealed.
 /// </remarks>
 internal sealed class FlattenPrimitiveAllOfMutator : IOpenApiDocumentMutator

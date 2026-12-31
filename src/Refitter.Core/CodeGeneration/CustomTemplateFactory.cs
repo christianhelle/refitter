@@ -32,7 +32,7 @@ internal class CustomTemplateFactory(
     // NJsonSchema caches parsed templates per process, so the template text must not depend on settings.
     // Generated contracts are never generic, so a generic base class is a collection type and never a record.
     private const string ClassDeclarationWithCollectionBaseAsClass =
-        "partial {% if HasInheritance and BaseClassName contains \"<\" %}class{% else %}{{ ClassType }}{% endif %} {{ClassName}}";
+        "{% if HasInheritance and BaseClassName contains \"<\" %}class{% else %}{{ ClassType }}{% endif %} {{ClassName}}";
 
     // Spec-derived strings that the Class template interpolates raw into C# string literals
     private static readonly string[] StringLiteralVariables =
