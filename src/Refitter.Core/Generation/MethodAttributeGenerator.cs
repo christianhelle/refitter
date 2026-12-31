@@ -88,19 +88,18 @@ internal class MethodAttributeGenerator(
 
     private void AddAuthorizationHeaders(List<string> headers, CSharpOperationModel operationModel)
     {
-        foreach (var securitySchemeName in operationModel.Security.SelectMany(x => x.Keys))
-        {
-            if ((settings.SecurityScheme != null && securitySchemeName != settings.SecurityScheme) ||
-                !document.SecurityDefinitions.TryGetValue(securitySchemeName, out var securityScheme))
-            {
-                continue;
-            }
+        var securitySchemes = SecurityRequirementSelector.SelectSupportedSchemes(
+            operationModel.Security,
+            document.SecurityDefinitions,
+            settings.SecurityScheme,
+            securityScheme =>
+                securityScheme is { Type: OpenApiSecuritySchemeType.Http, Scheme: var scheme } &&
+                string.Equals(scheme, "bearer", StringComparison.OrdinalIgnoreCase));
 
-            if (securityScheme is { Type: OpenApiSecuritySchemeType.Http, Scheme: var scheme }
-                && string.Equals(scheme, "bearer", StringComparison.OrdinalIgnoreCase))
-            {
+        foreach (var _ in securitySchemes)
+        {
+            if (!headers.Contains("\"Authorization: Bearer\""))
                 headers.Add("\"Authorization: Bearer\"");
-            }
         }
     }
 }
