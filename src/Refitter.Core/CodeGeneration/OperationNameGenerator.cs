@@ -8,12 +8,15 @@ namespace Refitter.Core;
 internal class OperationNameGenerator : IOperationNameGenerator
 {
     private readonly IOperationNameGenerator defaultGenerator;
+    private readonly IPartitioningConfiguration partitioning;
     private readonly IOperationNameGenerator collisionFallbackGenerator =
         new MultipleClientsFromFirstTagAndPathSegmentsOperationNameGenerator();
     private readonly Dictionary<string, string> collisionFallbackNames = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> operationNames = new(StringComparer.Ordinal);
 
     public OperationNameGenerator(OpenApiDocument document, IPartitioningConfiguration partitioning)
     {
+        this.partitioning = partitioning;
         switch (partitioning.OperationNameGenerator)
         {
             case GeneratorType.MultipleClientsFromOperationId:
@@ -64,47 +67,75 @@ internal class OperationNameGenerator : IOperationNameGenerator
         OpenApiDocument document,
         string path,
         string httpMethod,
-        OpenApiOperation operation) =>
-        collisionFallbackNames.TryGetValue(GetOperationKey(path, httpMethod), out var fallbackName)
-            ? fallbackName
-            : NormalizeOperationName(
-                defaultGenerator.GetOperationName(document, path, httpMethod, operation));
+        OpenApiOperation operation)
+    {
+        var key = GetOperationKey(path, httpMethod);
+        if (collisionFallbackNames.TryGetValue(key, out var fallbackName))
+            return fallbackName;
+
+        // NSwag's GenerateOperationIds mutates duplicate or missing operationIds after this
+        // generator is constructed, so keep the name resolved from the original specification.
+        if (operationNames.TryGetValue(key, out var operationName))
+            return operationName;
+
+        return NormalizeOperationName(
+            defaultGenerator.GetOperationName(document, path, httpMethod, operation));
+    }
 
     private Dictionary<string, string> CreateCollisionFallbackNames(OpenApiDocument document)
     {
-        var operations = new List<(string Key, string Path, string HttpMethod, OpenApiOperation Operation, string Name)>();
+        var operations = new List<(string Key, string GroupKey, string Path, string HttpMethod, OpenApiOperation Operation, string Name)>();
         foreach (var path in document.Paths)
         {
             foreach (var operation in path.Value)
             {
                 var name = NormalizeOperationName(
                     defaultGenerator.GetOperationName(document, path.Key, operation.Key, operation.Value));
-                operations.Add((GetOperationKey(path.Key, operation.Key), path.Key, operation.Key, operation.Value, name));
+                var key = GetOperationKey(path.Key, operation.Key);
+                if (!string.IsNullOrWhiteSpace(name))
+                    operationNames[key] = name;
+
+                operations.Add((
+                    key,
+                    GetCollisionGroupKey(operation.Value),
+                    path.Key,
+                    operation.Key,
+                    operation.Value,
+                    name));
             }
         }
 
-        var nameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var nameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var operation in operations)
         {
-            nameCounts[operation.Name] = nameCounts.TryGetValue(operation.Name, out var count) ? count + 1 : 1;
+            var countKey = GetCollisionKey(operation.GroupKey, operation.Name);
+            nameCounts[countKey] = nameCounts.TryGetValue(countKey, out var count) ? count + 1 : 1;
         }
 
         if (!nameCounts.Values.Any(count => count > 1))
             return new Dictionary<string, string>(StringComparer.Ordinal);
 
-        // Fallback names must never reuse any explicit operationId name. Otherwise a colliding
-        // operation can take over the method name of an existing operation and bind it to a
-        // different verb or route. Operations without operationIds keep their existing fallback
-        // naming, including valid overloads that share a name with different parameters.
-        var reservedNames = new HashSet<string>(
-            operations
-                .Where(operation => !string.IsNullOrWhiteSpace(operation.Operation.OperationId))
-                .Select(operation => NormalizeOperationName(operation.Operation.OperationId)),
-            StringComparer.OrdinalIgnoreCase);
+        // Fallback names must never reuse the emitted method name of an operation with an explicit
+        // operationId. Otherwise a colliding operation can take over the method name of an existing
+        // operation and bind it to a different verb or route. Operations without operationIds keep
+        // their existing fallback naming, including valid overloads that share a name with
+        // different parameters.
+        var reservedNamesByGroup = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var operation in operations.Where(operation => !string.IsNullOrWhiteSpace(operation.Operation.OperationId)))
+        {
+            if (!reservedNamesByGroup.TryGetValue(operation.GroupKey, out var reservedNames))
+            {
+                reservedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                reservedNamesByGroup[operation.GroupKey] = reservedNames;
+            }
+
+            reservedNames.Add(operation.Name);
+        }
+
         var fallbackNames = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var operation in operations)
         {
-            if (nameCounts[operation.Name] == 1)
+            if (nameCounts[GetCollisionKey(operation.GroupKey, operation.Name)] == 1)
                 continue;
 
             var fallbackName = NormalizeOperationName(
@@ -114,7 +145,8 @@ internal class OperationNameGenerator : IOperationNameGenerator
                     operation.HttpMethod,
                     operation.Operation));
             var candidate = string.IsNullOrWhiteSpace(fallbackName) ? "Operation" : fallbackName;
-            if (reservedNames.Contains(candidate))
+            if (reservedNamesByGroup.TryGetValue(operation.GroupKey, out var reservedNames)
+                && reservedNames.Contains(candidate))
             {
                 var baseName = candidate;
                 var suffix = 2;
@@ -130,6 +162,27 @@ internal class OperationNameGenerator : IOperationNameGenerator
         return fallbackNames;
     }
 
+    private string GetCollisionGroupKey(OpenApiOperation operation)
+    {
+        return partitioning.MultipleInterfaces == MultipleInterfaces.ByTag
+            ? GetByTagGroupKey(operation)
+            : string.Empty;
+    }
+
+    private static string GetByTagGroupKey(OpenApiOperation operation)
+    {
+        var tag = operation.Tags?.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(tag))
+            return "\0title";
+
+#pragma warning disable S8969 // netstandard2.0 lacks nullability annotations
+        return "\0tag:" + tag!.SanitizeControllerTag();
+#pragma warning restore S8969
+    }
+
+    private static string GetCollisionKey(string groupKey, string name) =>
+        groupKey + "\0" + name.ToUpperInvariant();
+
     private static string NormalizeOperationName(string operationName) =>
         operationName
             .ConvertKebabCaseToPascalCase()
@@ -140,5 +193,6 @@ internal class OperationNameGenerator : IOperationNameGenerator
             .Sanitize()
             .CapitalizeFirstCharacter();
 
-    private static string GetOperationKey(string path, string httpMethod) => path + "\0" + httpMethod;
+    private static string GetOperationKey(string path, string httpMethod) =>
+        path.TrimStart('/') + "\0" + httpMethod;
 }

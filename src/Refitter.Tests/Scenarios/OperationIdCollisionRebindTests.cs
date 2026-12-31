@@ -115,6 +115,95 @@ public class OperationIdCollisionRebindTests
         }
         """;
 
+    private const string EmittedOperationNameCollisionSpec = """
+        {
+          "openapi": "3.0.3",
+          "info": { "title": "EmittedNameApi", "version": "1.0.0" },
+          "paths": {
+            "/a/List": {
+              "get": {
+                "operationId": "Duplicate",
+                "responses": { "204": { "description": "No content" } }
+              }
+            },
+            "/b/Other": {
+              "get": {
+                "operationId": "duplicate",
+                "responses": { "204": { "description": "No content" } }
+              }
+            },
+            "/users": {
+              "get": {
+                "operationId": "Users_List",
+                "responses": { "204": { "description": "No content" } }
+              }
+            }
+          }
+        }
+        """;
+
+    private const string FallbackSuffixCollisionSpec = """
+        {
+          "openapi": "3.0.3",
+          "info": { "title": "SuffixApi", "version": "1.0.0" },
+          "paths": {
+            "/a/items": {
+              "get": {
+                "operationId": "GetItems",
+                "responses": { "204": { "description": "No content" } }
+              }
+            },
+            "/b/items": {
+              "get": {
+                "operationId": "GetItems",
+                "responses": { "204": { "description": "No content" } }
+              }
+            },
+            "/safe": {
+              "get": {
+                "operationId": "ItemsGet2",
+                "responses": { "204": { "description": "No content" } }
+              }
+            }
+          }
+        }
+        """;
+
+    private const string FallbackOverloadCollisionSpec = """
+        {
+          "openapi": "3.0.3",
+          "info": { "title": "OverloadSuffixApi", "version": "1.0.0" },
+          "paths": {
+            "/a/items": {
+              "get": {
+                "operationId": "GetItems",
+                "responses": { "204": { "description": "No content" } }
+              }
+            },
+            "/a/items/{id}": {
+              "get": {
+                "operationId": "GetItems",
+                "parameters": [
+                  {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "schema": { "type": "string" }
+                  }
+                ],
+                "responses": { "204": { "description": "No content" } }
+              }
+            },
+            "/safe": {
+              "get": {
+                "operationId": "ItemsGet2",
+                "responses": { "204": { "description": "No content" } }
+              }
+            }
+          }
+        }
+        """;
+
     [TestMethod]
     public async Task Colliding_OperationId_Does_Not_Rebind_GetUser_Method()
     {
@@ -124,6 +213,35 @@ public class OperationIdCollisionRebindTests
         generatedCode.Should().NotContain("Task GetUser(");
         generatedCode.Should().Contain("Task GetUser2(");
         generatedCode.Should().Contain("Task User(");
+    }
+
+    [TestMethod]
+    public async Task Fallback_Does_Not_Take_Emitted_Operation_Name()
+    {
+        var generatedCode = await GenerateCode(EmittedOperationNameCollisionSpec);
+
+        generatedCode.Should().MatchRegex(@"\[Get\(""/a/List""\)\]\s+Task List2\(\);");
+        generatedCode.Should().MatchRegex(@"\[Get\(""/users""\)\]\s+Task List\(\);");
+    }
+
+    [TestMethod]
+    public async Task Fallback_Suffix_Does_Not_Take_Explicit_OperationId()
+    {
+        var generatedCode = await GenerateCode(FallbackSuffixCollisionSpec);
+
+        generatedCode.Should().MatchRegex(@"\[Get\(""/a/items""\)\]\s+Task ItemsGet\(\);");
+        generatedCode.Should().MatchRegex(@"\[Get\(""/b/items""\)\]\s+Task ItemsGet3\(\);");
+        generatedCode.Should().MatchRegex(@"\[Get\(""/safe""\)\]\s+Task ItemsGet2\(\);");
+    }
+
+    [TestMethod]
+    public async Task Fallback_Overload_Keeps_Shared_Name_When_Suffix_Is_Reserved()
+    {
+        var generatedCode = await GenerateCode(FallbackOverloadCollisionSpec);
+
+        generatedCode.Should().MatchRegex(@"\[Get\(""/a/items""\)\]\s+Task ItemsGet\(\);");
+        generatedCode.Should().MatchRegex(@"\[Get\(""/a/items/\{id\}""\)\]\s+Task ItemsGet\(string id\);");
+        generatedCode.Should().MatchRegex(@"\[Get\(""/safe""\)\]\s+Task ItemsGet2\(\);");
     }
 
     [TestMethod]

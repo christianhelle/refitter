@@ -328,7 +328,7 @@ internal class InterfaceGenerator
         operationModel.Path = op.Path;
 
         var signature = GetParameterSignature(operation, operationModel);
-        var methodName = IdentifierUtils.Counted(knownMethodIdentifiers, rawMethodName, signature);
+        var methodName = IdentifierUtils.Counted(knownMethodIdentifiers, rawMethodName, signature, reservedMethodNames);
 
         var dynamicQuerystringParameterType =
             partitioning.GetDynamicQuerystringParameterType(interfaceName, methodName);
