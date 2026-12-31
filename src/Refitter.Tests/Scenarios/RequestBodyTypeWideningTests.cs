@@ -66,7 +66,7 @@ public class RequestBodyTypeWideningTests
 
         generatedCode.Should().Contain("Task Submit([Body] Body body);");
         generatedCode.Should().NotContain("object body");
-        generatedCode.Should().Contain("public partial class Body");
+        generatedCode.Should().Contain("public class Body");
         BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
     }
 
