@@ -63,7 +63,8 @@ internal class CustomTemplateFactory(
 
     private static readonly Regex ArbitraryDiscriminatorTypeLookup = new(
         @"\r?\n\s*var typeName = objectType\.Namespace \+ ""\."" \+ discriminatorValue;\r?\n\s*var subtype = System\.Reflection\.IntrospectionExtensions\.GetTypeInfo\(objectType\)\.Assembly\.GetType\(typeName\);\r?\n\s*if \(subtype != null\)\r?\n\s*\{\r?\n\s*return subtype;\r?\n\s*\}",
-        RegexOptions.Compiled);
+        RegexOptions.Compiled,
+        TimeSpan.FromSeconds(1));
 
     private static string HardenJsonInheritanceConverter(string templateText) =>
         ArbitraryDiscriminatorTypeLookup.Replace(
