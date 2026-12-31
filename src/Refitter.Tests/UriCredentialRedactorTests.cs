@@ -31,6 +31,7 @@ public class UriCredentialRedactorTests
     [DataRow("http://host/spec.json?mail=a@b.c")]
     [DataRow("contact user@example.com")]
     [DataRow("/local/path/spec.json")]
+    [DataRow("Failed for http://localhost:5000 contact admin@example.com")]
     [DataRow(@"{""openApiPath"":""http:\/\/host\/path\/user@example.com""}")]
     public void Redact_Returns_Text_Without_User_Info_Unchanged(string text)
     {
