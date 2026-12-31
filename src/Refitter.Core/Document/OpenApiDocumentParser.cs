@@ -12,15 +12,32 @@ namespace Refitter.Core;
 /// </summary>
 internal static class OpenApiDocumentParser
 {
-    public static Task<OpenApiDocument> ParseAsync(DocumentSet set, CancellationToken cancellationToken = default) =>
-        OpenApiDocument.FromJsonAsync(
-            set.RootJson,
-            set.RootDocumentPath!,
-            SchemaType.Swagger2,
-            document => new DocumentSetReferenceResolver(
-                new OpenApiSchemaResolver(document, new SystemTextJsonSchemaGeneratorSettings()),
-                set),
-            cancellationToken);
+    public static async Task<OpenApiDocument> ParseAsync(
+        DocumentSet set,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await OpenApiDocument.FromJsonAsync(
+                set.RootJson,
+                set.RootDocumentPath!,
+                SchemaType.Swagger2,
+                document => new DocumentSetReferenceResolver(
+                    new OpenApiSchemaResolver(document, new SystemTextJsonSchemaGeneratorSettings()),
+                    set),
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception parserError) when (parserError is not OperationCanceledException)
+        {
+            if (ReferenceResolutionException.FindIn(parserError) is { } rejection)
+                throw rejection;
+
+            if (ParserErrorSanitizer.TryDescribe(parserError, out var description))
+                throw new InvalidOperationException(description);
+
+            throw;
+        }
+    }
 
     /// <summary>
     /// Reads <paramref name="content"/> as the OpenAPI document at <paramref name="documentPath"/>, with the
