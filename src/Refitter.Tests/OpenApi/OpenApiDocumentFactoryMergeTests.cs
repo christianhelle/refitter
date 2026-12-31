@@ -954,6 +954,176 @@ paths:
     }
 
     [TestMethod]
+    public async Task Merge_With_Sanitized_Tag_Collision_Throws_And_Does_Not_Mutate_Inputs()
+    {
+        const string baseSpec = """
+            {
+              "openapi": "3.0.3",
+              "info": {
+                "title": "Trusted base",
+                "version": "1.0.0"
+              },
+              "tags": [
+                {
+                  "name": "Billing API",
+                  "description": "[!INCLUDE [private tag docs](../../tag-secret.md)]"
+                }
+              ],
+              "paths": {}
+            }
+            """;
+
+        const string secondarySpec = """
+            {
+              "openapi": "3.0.3",
+              "info": {
+                "title": "Untrusted secondary",
+                "version": "1.0.0"
+              },
+              "tags": [
+                {
+                  "name": "Billing-API",
+                  "description": "Untrusted tag text"
+                }
+              ],
+              "paths": {
+                "/probe": {
+                  "get": {
+                    "tags": ["Billing-API"],
+                    "responses": {
+                      "200": {
+                        "description": "ok"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+        var baseDocument = await ParseJsonDocument(baseSpec);
+        var secondaryDocument = await ParseJsonDocument(secondarySpec);
+
+        var act = () => Merger.Merge([baseDocument, secondaryDocument], MultipleInterfaces.ByTag);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*'Billing API'*'Billing-API'*");
+
+        baseDocument.Tags.Should().ContainSingle().Which.Name.Should().Be("Billing API");
+        secondaryDocument.Tags.Should().ContainSingle().Which.Name.Should().Be("Billing-API");
+    }
+
+    [TestMethod]
+    public async Task Merge_With_Operation_Tag_Sanitized_Collision_Throws()
+    {
+        const string baseSpec = """
+            {
+              "openapi": "3.0.3",
+              "info": {
+                "title": "Trusted base",
+                "version": "1.0.0"
+              },
+              "tags": [
+                {
+                  "name": "Billing API",
+                  "description": "Trusted description"
+                }
+              ],
+              "paths": {}
+            }
+            """;
+
+        const string secondarySpec = """
+            {
+              "openapi": "3.0.3",
+              "info": {
+                "title": "Untrusted secondary",
+                "version": "1.0.0"
+              },
+              "paths": {
+                "/probe": {
+                  "get": {
+                    "tags": ["Billing-API"],
+                    "responses": {
+                      "200": {
+                        "description": "ok"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+        var baseDocument = await ParseJsonDocument(baseSpec);
+        var secondaryDocument = await ParseJsonDocument(secondarySpec);
+
+        var act = () => Merger.Merge([baseDocument, secondaryDocument], MultipleInterfaces.ByTag);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*'Billing API'*'Billing-API'*");
+    }
+
+    [TestMethod]
+    public async Task Merge_Allows_Sanitized_Tag_Collision_When_Not_Grouping_By_Tag()
+    {
+        const string baseSpec = """
+            {
+              "openapi": "3.0.3",
+              "info": {
+                "title": "Trusted base",
+                "version": "1.0.0"
+              },
+              "tags": [
+                {
+                  "name": "Billing API",
+                  "description": "Trusted description"
+                }
+              ],
+              "paths": {}
+            }
+            """;
+
+        const string secondarySpec = """
+            {
+              "openapi": "3.0.3",
+              "info": {
+                "title": "Untrusted secondary",
+                "version": "1.0.0"
+              },
+              "tags": [
+                {
+                  "name": "Billing-API",
+                  "description": "Untrusted tag text"
+                }
+              ],
+              "paths": {
+                "/probe": {
+                  "get": {
+                    "tags": ["Billing-API"],
+                    "responses": {
+                      "200": {
+                        "description": "ok"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+        var baseDocument = await ParseJsonDocument(baseSpec);
+        var secondaryDocument = await ParseJsonDocument(secondarySpec);
+
+        var merged = Merger.Merge([baseDocument, secondaryDocument], MultipleInterfaces.Unset);
+
+        merged.Tags.Should().HaveCount(2);
+        merged.Tags.Should().Contain(t => t.Name == "Billing API");
+        merged.Tags.Should().Contain(t => t.Name == "Billing-API");
+        merged.Paths.Should().ContainKey("/probe");
+    }
+
+    [TestMethod]
     public void CreateCanonicalSchemaToken_Emits_Complex_Schema_Shape_Without_Nulls()
     {
         var schema = new JsonSchema
