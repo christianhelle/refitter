@@ -134,6 +134,8 @@ internal class OperationNameGenerator : IOperationNameGenerator
         }
 
         var fallbackNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var isByEndpoint = partitioning.MultipleInterfaces == MultipleInterfaces.ByEndpoint;
+        var assignedFallbackNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var operation in operations)
         {
             var needsFallback = string.IsNullOrWhiteSpace(operation.Name) ||
@@ -147,17 +149,19 @@ internal class OperationNameGenerator : IOperationNameGenerator
                     operation.Path,
                     operation.HttpMethod,
                     operation.Operation));
-            var candidate = string.IsNullOrWhiteSpace(fallbackName) ? "Operation" : fallbackName;
-            if (reservedNamesByGroup.TryGetValue(operation.GroupKey, out var reservedNames)
-                && reservedNames.Contains(candidate))
+            var baseName = string.IsNullOrWhiteSpace(fallbackName) ? "Operation" : fallbackName;
+            reservedNamesByGroup.TryGetValue(operation.GroupKey, out var reservedNames);
+            var candidate = baseName;
+            var suffix = 2;
+            while ((reservedNames?.Contains(candidate) ?? false) ||
+                   (isByEndpoint && assignedFallbackNames.Contains(candidate)))
             {
-                var baseName = candidate;
-                var suffix = 2;
-                while (reservedNames.Contains(baseName + suffix))
-                    suffix++;
-
                 candidate = baseName + suffix;
+                suffix++;
             }
+
+            if (isByEndpoint)
+                assignedFallbackNames.Add(candidate);
 
             fallbackNames[operation.Key] = candidate;
         }

@@ -263,6 +263,20 @@ public class OperationIdCollisionRebindTests
         generatedCode.Should().Contain("Task Items();");
     }
 
+    [TestMethod]
+    public async Task ByEndpoint_Fallback_Does_Not_Take_Explicit_Interface_Name()
+    {
+        var generatedCode = await GenerateCode(
+            FallbackSuffixCollisionSpec,
+            settings => settings.MultipleInterfaces = MultipleInterfaces.ByEndpoint);
+
+        generatedCode.Should().NotContain("IItemsGet22Endpoint");
+        generatedCode.Should().MatchRegex(
+            @"(?s)interface IItemsGet2Endpoint\s*\{.*?\[Get\(\""/safe\""\)\]\s+Task Execute\(\);");
+        generatedCode.Should().MatchRegex(
+            @"(?s)interface IItemsGet3Endpoint\s*\{.*?\[Get\(\""/b/items\""\)\]\s+Task Execute\(\);");
+    }
+
     [TestCategory("Integration")]
     [TestMethod]
     public async Task Colliding_OperationId_Generated_Code_Builds()
@@ -272,7 +286,9 @@ public class OperationIdCollisionRebindTests
         BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
     }
 
-    private static async Task<string> GenerateCode(string spec)
+    private static async Task<string> GenerateCode(
+        string spec,
+        Action<RefitGeneratorSettings>? configure = null)
     {
         var swaggerFile = await SwaggerFileHelper.CreateSwaggerJsonFile(spec);
         try
@@ -282,6 +298,7 @@ public class OperationIdCollisionRebindTests
                 OpenApiPath = swaggerFile,
                 OptionalParameters = true
             };
+            configure?.Invoke(settings);
 
             var generator = await RefitGenerator.CreateAsync(settings);
             return generator.Generate();
