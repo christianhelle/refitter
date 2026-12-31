@@ -972,7 +972,8 @@ public class RefitGeneratorAdvancedTests
 
         var serializerContext = JsonSerializerContextGenerator.Generate(contracts, settings);
 
-        serializerContext.Should().Contain("internal partial class TestApiSerializerContext");
+        serializerContext.Should().Contain("internal static class TestApiSerializerContext");
+        serializerContext.Should().Contain("internal partial class RefitterGeneratedJsonSerializerContext_");
     }
 
     [TestMethod]

@@ -65,7 +65,8 @@ public class JsonSerializerContextGeneratorTests
 
         var result = JsonSerializerContextGenerator.Generate(contracts, settings, "PetService");
 
-        result.Should().Contain("internal partial class PetServiceSerializerContext : global::System.Text.Json.Serialization.JsonSerializerContext");
+        result.Should().Contain("internal static class PetServiceSerializerContext");
+        result.Should().Contain("internal partial class RefitterGeneratedJsonSerializerContext_");
         result.Should().NotContain("IgnoredApiSerializerContext");
     }
 
@@ -86,7 +87,8 @@ public class JsonSerializerContextGeneratorTests
 
         var result = JsonSerializerContextGenerator.Generate(contracts, settings, "Pet<Service>");
 
-        result.Should().Contain("internal partial class PetServiceSerializerContext : global::System.Text.Json.Serialization.JsonSerializerContext");
+        result.Should().Contain("internal static class PetServiceSerializerContext");
+        result.Should().Contain("internal partial class RefitterGeneratedJsonSerializerContext_");
         result.Should().NotContain("Pet<Service>SerializerContext");
     }
 
@@ -106,7 +108,8 @@ public class JsonSerializerContextGeneratorTests
         var result = JsonSerializerContextGenerator.Generate(contracts, settings);
 
         result.Should().Contain("namespace My.Contracts");
-        result.Should().Contain("internal partial class MyApiSerializerContext : global::System.Text.Json.Serialization.JsonSerializerContext");
+        result.Should().Contain("internal static class MyApiSerializerContext");
+        result.Should().Contain("internal partial class RefitterGeneratedJsonSerializerContext_");
         result.Should().NotContain("IMyApiSerializerContext");
     }
 
@@ -125,7 +128,8 @@ public class JsonSerializerContextGeneratorTests
         var settings = CreateSettings(interfaceName: null!);
         var result = JsonSerializerContextGenerator.Generate(contracts, settings);
 
-        result.Should().Contain("internal partial class ApiClientSerializerContext : global::System.Text.Json.Serialization.JsonSerializerContext");
+        result.Should().Contain("internal static class ApiClientSerializerContext");
+        result.Should().Contain("internal partial class RefitterGeneratedJsonSerializerContext_");
     }
 
     [TestMethod]
