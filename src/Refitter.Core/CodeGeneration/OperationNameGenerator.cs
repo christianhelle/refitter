@@ -9,14 +9,19 @@ internal class OperationNameGenerator : IOperationNameGenerator
 {
     private readonly IOperationNameGenerator defaultGenerator;
     private readonly IPartitioningConfiguration partitioning;
+    private readonly INamingConfiguration namingConfiguration;
     private readonly IOperationNameGenerator collisionFallbackGenerator =
         new MultipleClientsFromFirstTagAndPathSegmentsOperationNameGenerator();
     private readonly Dictionary<string, string> collisionFallbackNames = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> operationNames = new(StringComparer.Ordinal);
 
-    public OperationNameGenerator(OpenApiDocument document, IPartitioningConfiguration partitioning)
+    public OperationNameGenerator(
+        OpenApiDocument document,
+        IPartitioningConfiguration partitioning,
+        INamingConfiguration namingConfiguration)
     {
         this.partitioning = partitioning;
+        this.namingConfiguration = namingConfiguration;
         switch (partitioning.OperationNameGenerator)
         {
             case GeneratorType.MultipleClientsFromOperationId:
@@ -84,6 +89,11 @@ internal class OperationNameGenerator : IOperationNameGenerator
 
     private Dictionary<string, string> CreateCollisionFallbackNames(OpenApiDocument document)
     {
+        var ungroupedTitle = partitioning.MultipleInterfaces == MultipleInterfaces.ByTag
+            ? ClientNaming.Create(namingConfiguration.Naming, document.Info?.Title)
+                .Title
+                .CapitalizeFirstCharacter()
+            : string.Empty;
         var operations = new List<(string Key, string GroupKey, string Path, string HttpMethod, OpenApiOperation Operation, string Name)>();
         foreach (var path in document.Paths)
         {
@@ -101,7 +111,7 @@ internal class OperationNameGenerator : IOperationNameGenerator
 
                 operations.Add((
                     key,
-                    GetCollisionGroupKey(operation.Value),
+                    GetCollisionGroupKey(operation.Value, ungroupedTitle),
                     path.Key,
                     operation.Key,
                     operation.Value,
@@ -169,22 +179,23 @@ internal class OperationNameGenerator : IOperationNameGenerator
         return fallbackNames;
     }
 
-    private string GetCollisionGroupKey(OpenApiOperation operation)
+    private string GetCollisionGroupKey(OpenApiOperation operation, string ungroupedTitle)
     {
         return partitioning.MultipleInterfaces == MultipleInterfaces.ByTag
-            ? GetByTagGroupKey(operation)
+            ? GetByTagGroupKey(operation, ungroupedTitle)
             : string.Empty;
     }
 
-    private static string GetByTagGroupKey(OpenApiOperation operation)
+    private static string GetByTagGroupKey(OpenApiOperation operation, string ungroupedTitle)
     {
         var tag = operation.Tags?.FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(tag))
-            return "\0title";
-
+        var groupName = string.IsNullOrWhiteSpace(tag)
+            ? ungroupedTitle
 #pragma warning disable S8969 // netstandard2.0 lacks nullability annotations
-        return "\0tag:" + tag!.SanitizeControllerTag();
+            : tag!.SanitizeControllerTag();
 #pragma warning restore S8969
+
+        return "\0tag:" + groupName;
     }
 
     private static string GetCollisionKey(string groupKey, string name) =>

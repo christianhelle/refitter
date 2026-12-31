@@ -204,6 +204,44 @@ public class OperationIdCollisionRebindTests
         }
         """;
 
+    private const string TagEqualsTitleCollisionSpec = """
+        {
+          "openapi": "3.0.3",
+          "info": { "title": "RebindApi", "version": "1.0.0" },
+          "paths": {
+            "/get-user/{id}": {
+              "delete": {
+                "operationId": "get-user",
+                "tags": ["RebindApi"],
+                "parameters": [
+                  {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "schema": { "type": "string" }
+                  }
+                ],
+                "responses": { "204": { "description": "No content" } }
+              }
+            },
+            "/user/{id}": {
+              "get": {
+                "operationId": "GetUser",
+                "parameters": [
+                  {
+                    "name": "id",
+                    "in": "path",
+                    "required": true,
+                    "schema": { "type": "string" }
+                  }
+                ],
+                "responses": { "204": { "description": "No content" } }
+              }
+            }
+          }
+        }
+        """;
+
     [TestMethod]
     public async Task Colliding_OperationId_Does_Not_Rebind_GetUser_Method()
     {
@@ -275,6 +313,21 @@ public class OperationIdCollisionRebindTests
             @"(?s)interface IItemsGet2Endpoint\s*\{.*?\[Get\(\""/safe\""\)\]\s+Task Execute\(\);");
         generatedCode.Should().MatchRegex(
             @"(?s)interface IItemsGet3Endpoint\s*\{.*?\[Get\(\""/b/items\""\)\]\s+Task Execute\(\);");
+    }
+
+    [TestMethod]
+    public async Task ByTag_Group_Key_Matches_Name_Of_Tag_Equal_To_Title()
+    {
+        var generatedCode = await GenerateCode(
+            TagEqualsTitleCollisionSpec,
+            settings => settings.MultipleInterfaces = MultipleInterfaces.ByTag);
+
+        generatedCode.Should().Contain("public partial interface IRebindApiApi");
+        generatedCode.Should().NotContain("Task GetUser(");
+        generatedCode.Should().MatchRegex(
+            @"\[Delete\(\""/get-user/\{id\}\""\)\]\s+Task \w+\(string id\);");
+        generatedCode.Should().MatchRegex(
+            @"\[Get\(\""/user/\{id\}\""\)\]\s+Task \w+\(string id\);");
     }
 
     [TestCategory("Integration")]

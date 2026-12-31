@@ -30,7 +30,7 @@ internal class InterfaceGenerator
         returnTypeGenerator = new ReturnTypeGenerator(settings, generator);
         methodAttributeGenerator = new MethodAttributeGenerator(settings, document);
         parameterListBuilder = new ParameterListBuilder(settings);
-        generator.BaseSettings.OperationNameGenerator = new OperationNameGenerator(document, settings);
+        generator.BaseSettings.OperationNameGenerator = new OperationNameGenerator(document, settings, settings);
     }
 
     public IEnumerable<GeneratedCode> Generate(IInterfacePartitioning partitioning)
