@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Prevent operation ID collisions from rebinding generated method names ([#1515](https://github.com/christianhelle/refitter/pull/1515)) ([@christianhelle](https://github.com/christianhelle/))
 - Return Stream instead of HttpResponseMessage for binary responses ([#1517](https://github.com/christianhelle/refitter/pull/1517)) ([@christianhelle](https://github.com/christianhelle/))
 - Update constrained body test for non-partial contracts ([#1518](https://github.com/christianhelle/refitter/pull/1518)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject sanitized tag collisions when merging OpenAPI documents ([#1514](https://github.com/christianhelle/refitter/pull/1514)) ([@christianhelle](https://github.com/christianhelle/))
