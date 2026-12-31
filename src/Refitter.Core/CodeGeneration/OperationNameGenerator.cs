@@ -89,10 +89,14 @@ internal class OperationNameGenerator : IOperationNameGenerator
         {
             foreach (var operation in path.Value)
             {
-                var name = NormalizeOperationName(
-                    defaultGenerator.GetOperationName(document, path.Key, operation.Key, operation.Value));
                 var key = GetOperationKey(path.Key, operation.Key);
-                if (!string.IsNullOrWhiteSpace(name))
+                var hasExplicitOperationId = !string.IsNullOrWhiteSpace(operation.Value.OperationId);
+                var name = hasExplicitOperationId
+                    ? NormalizeOperationName(
+                        defaultGenerator.GetOperationName(document, path.Key, operation.Key, operation.Value))
+                    : string.Empty;
+
+                if (hasExplicitOperationId && !string.IsNullOrWhiteSpace(name))
                     operationNames[key] = name;
 
                 operations.Add((
@@ -106,14 +110,11 @@ internal class OperationNameGenerator : IOperationNameGenerator
         }
 
         var nameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var operation in operations)
+        foreach (var operation in operations.Where(operation => !string.IsNullOrWhiteSpace(operation.Name)))
         {
             var countKey = GetCollisionKey(operation.GroupKey, operation.Name);
             nameCounts[countKey] = nameCounts.TryGetValue(countKey, out var count) ? count + 1 : 1;
         }
-
-        if (!nameCounts.Values.Any(count => count > 1))
-            return new Dictionary<string, string>(StringComparer.Ordinal);
 
         // Fallback names must never reuse the emitted method name of an operation with an explicit
         // operationId. Otherwise a colliding operation can take over the method name of an existing
@@ -135,7 +136,9 @@ internal class OperationNameGenerator : IOperationNameGenerator
         var fallbackNames = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var operation in operations)
         {
-            if (nameCounts[GetCollisionKey(operation.GroupKey, operation.Name)] == 1)
+            var needsFallback = string.IsNullOrWhiteSpace(operation.Name) ||
+                                nameCounts[GetCollisionKey(operation.GroupKey, operation.Name)] > 1;
+            if (!needsFallback)
                 continue;
 
             var fallbackName = NormalizeOperationName(
