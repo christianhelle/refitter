@@ -97,7 +97,8 @@ internal static class IdentifierUtils
     public static string Counted(
         IDictionary<string, HashSet<string>> knownIdentifiers,
         string name,
-        string signature)
+        string signature,
+        ISet<string>? reservedNames = null)
     {
         if (knownIdentifiers.TryGetValue(name, out var signatures))
         {
@@ -108,11 +109,15 @@ internal static class IdentifierUtils
             }
 
             var counter = 2;
-            while (knownIdentifiers.TryGetValue(
-                       $"{name}{counter}",
-                       out var nextSignatures)
-                   && nextSignatures.Contains(signature))
+            while (true)
             {
+                var candidate = $"{name}{counter}";
+                var signatureTaken = knownIdentifiers.TryGetValue(candidate, out var nextSignatures)
+                                     && nextSignatures.Contains(signature);
+                var nameReserved = reservedNames?.Contains(candidate) == true;
+                if (!signatureTaken && !nameReserved)
+                    break;
+
                 counter++;
             }
 
