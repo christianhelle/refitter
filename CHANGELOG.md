@@ -3,6 +3,13 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Isolate generated serializer context from consumer partial types ([#1512](https://github.com/christianhelle/refitter/pull/1512)) ([@christianhelle](https://github.com/christianhelle/))
+- Qualify colliding response DTO names without contracts ([#1511](https://github.com/christianhelle/refitter/pull/1511)) ([@christianhelle](https://github.com/christianhelle/))
+- Harden generated polymorphic discriminator resolution ([#1510](https://github.com/christianhelle/refitter/pull/1510)) ([@christianhelle](https://github.com/christianhelle/))
+- Prevent constrained inline request bodies from widening to object ([#1509](https://github.com/christianhelle/refitter/pull/1509)) ([@christianhelle](https://github.com/christianhelle/))
+- Sanitize parser errors before reporting them ([#1508](https://github.com/christianhelle/refitter/pull/1508)) ([@christianhelle](https://github.com/christianhelle/))
+- Ignore alternative security requirements when generating header parameters ([#1507](https://github.com/christianhelle/refitter/pull/1507)) ([@christianhelle](https://github.com/christianhelle/))
+- Redact whitespace in URL user-info credentials ([#1506](https://github.com/christianhelle/refitter/pull/1506)) ([@christianhelle](https://github.com/christianhelle/))
 - Remove obsolete attributes using the syntax tree ([#1504](https://github.com/christianhelle/refitter/pull/1504)) ([@christianhelle](https://github.com/christianhelle/))
 - Bump System.Text.Json to 10.0.16, 11.0.1 ([#1489](https://github.com/christianhelle/refitter/pull/1489)) (@dependabot[bot])
 - Honor readOnly and writeOnly direction on shared DTO properties ([#1499](https://github.com/christianhelle/refitter/pull/1499)) ([@christianhelle](https://github.com/christianhelle/))
