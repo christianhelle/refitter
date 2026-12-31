@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Update constrained body test for non-partial contracts ([#1518](https://github.com/christianhelle/refitter/pull/1518)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject sanitized tag collisions when merging OpenAPI documents ([#1514](https://github.com/christianhelle/refitter/pull/1514)) ([@christianhelle](https://github.com/christianhelle/))
 - Stop emitting partial on generated contract types ([#1513](https://github.com/christianhelle/refitter/pull/1513)) ([@christianhelle](https://github.com/christianhelle/))
 - Isolate generated serializer context from consumer partial types ([#1512](https://github.com/christianhelle/refitter/pull/1512)) ([@christianhelle](https://github.com/christianhelle/))
