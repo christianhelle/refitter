@@ -72,7 +72,7 @@ public class Swagger2EdgeCaseTests
     public async Task Generates_Swagger2_Operations()
     {
         var generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("Task<HttpResponseMessage> PutBody([Body] IEnumerable<Item> payload);");
+        generatedCode.Should().Contain("Task<Stream> PutBody([Body] IEnumerable<Item> payload);");
     }
 
     [TestMethod]

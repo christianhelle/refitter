@@ -308,7 +308,7 @@ public class ReturnTypeGeneratorTests
         var operation = document.Paths["/test"]["get"];
         var result = sut.Generate(operation);
 
-        result.Should().Be("Task<HttpResponseMessage>");
+        result.Should().Be("Task<Stream>");
     }
 
     [TestMethod]

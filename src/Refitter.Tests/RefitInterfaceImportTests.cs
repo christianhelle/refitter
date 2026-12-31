@@ -91,4 +91,36 @@ public class RefitInterfaceImportTests
         var imports = RefitInterfaceImports.GenerateNamespaceImports(settings, usesHttpResponseMessage: true);
         imports.Should().Contain("using System.Net.Http;");
     }
+
+    [TestMethod]
+    public void Should_Contain_SystemIO_When_Stream_Is_Used()
+    {
+        var settings = new RefitGeneratorSettings();
+        var refitInterfaceImport = RefitInterfaceImports.GetImportedNamespaces(settings, usesStream: true);
+        refitInterfaceImport.Should().Contain("System.IO");
+    }
+
+    [TestMethod]
+    public void Should_NotContain_SystemIO_By_Default()
+    {
+        var settings = new RefitGeneratorSettings();
+        var refitInterfaceImport = RefitInterfaceImports.GetImportedNamespaces(settings);
+        refitInterfaceImport.Should().NotContain("System.IO");
+    }
+
+    [TestMethod]
+    public void Should_NotContain_SystemIO_Excluded()
+    {
+        var settings = new RefitGeneratorSettings { ExcludeNamespaces = new string[] { "^System[.]IO$" } };
+        var refitInterfaceImport = RefitInterfaceImports.GetImportedNamespaces(settings, usesStream: true);
+        refitInterfaceImport.Should().NotContain("System.IO");
+    }
+
+    [TestMethod]
+    public void GenerateNamespaceImports_Includes_SystemIO_When_Stream_Is_Used()
+    {
+        var settings = new RefitGeneratorSettings();
+        var imports = RefitInterfaceImports.GenerateNamespaceImports(settings, usesStream: true);
+        imports.Should().Contain("using System.IO;");
+    }
 }
