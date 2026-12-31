@@ -111,9 +111,7 @@ public class IdentifierCorrectnessTests
                 "operationId": "SecureEndpoint",
                 "security": [
                   {
-                    "1Token": []
-                  },
-                  {
+                    "1Token": [],
                     "class-key": []
                   }
                 ],
@@ -447,9 +445,7 @@ public class IdentifierCorrectnessTests
                 "operationId": "SecureEndpoint",
                 "security": [
                   {
-                    "1Token": []
-                  },
-                  {
+                    "1Token": [],
                     "class-key": []
                   }
                 ],

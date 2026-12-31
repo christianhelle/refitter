@@ -176,7 +176,7 @@ public class SwaggerPetstoreTests
         var settings = new RefitGeneratorSettings();
         settings.TypeAccessibility = TypeAccessibility.Internal;
         var generatedCode = await GenerateCode(version, filename, settings);
-        generatedCode.Should().Contain("internal partial class");
+        generatedCode.Should().Contain("internal class");
     }
 
     [TestMethod]

@@ -227,6 +227,16 @@ internal class ReturnTypeGenerator(
         var schema = GetPreferredResponseSchema(operation.Responses[code].ActualResponse);
         var typeName = generator.GetTypeName(schema, false, null);
 
+        // Without generated contracts, an unqualified schema type named HttpResponseMessage binds to
+        // System.Net.Http.HttpResponseMessage and returns the raw response instead of a DTO
+        // (GHSA-gxv3-886m-5j54).
+        if (!codeGeneration.GenerateContracts &&
+            string.Equals(typeName, nameof(System.Net.Http.HttpResponseMessage), StringComparison.Ordinal) &&
+            generator.Settings.CSharpGeneratorSettings.Namespace is { Length: > 0 } contractsNamespace)
+        {
+            typeName = $"global::{contractsNamespace}.{typeName}";
+        }
+
         if (!string.IsNullOrWhiteSpace(codeGeneration.CodeGeneratorSettings?.ArrayType) &&
             schema?.Type == NJsonSchema.JsonObjectType.Array)
         {

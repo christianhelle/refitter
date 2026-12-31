@@ -52,7 +52,7 @@ public class AllOfCompositionTests
     public async Task Generates_Composed_Contract()
     {
         var generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("public partial class Combined : Base1");
+        generatedCode.Should().Contain("public class Combined : Base1");
         generatedCode.Should().Contain("public Base1 NullableRef { get; set; }");
         generatedCode.Should().Contain("public Base2 RefWithDescription { get; set; }");
     }

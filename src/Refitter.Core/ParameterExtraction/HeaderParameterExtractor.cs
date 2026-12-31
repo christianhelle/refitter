@@ -82,14 +82,17 @@ internal static class HeaderParameterExtractor
         RefitGeneratorSettings settings)
     {
         var document = operation.Parent.Parent;
-        foreach (var securitySchemeName in operationModel.Security.SelectMany(x => x.Keys))
-        {
-            if ((settings.SecurityScheme != null && securitySchemeName != settings.SecurityScheme) ||
-                !document.SecurityDefinitions.TryGetValue(securitySchemeName, out var securityScheme))
-            {
-                continue;
-            }
+        var securitySchemes = SecurityRequirementSelector.SelectSupportedSchemes(
+            operationModel.Security,
+            document.SecurityDefinitions,
+            settings.SecurityScheme,
+            securityScheme =>
+                securityScheme is { Type: OpenApiSecuritySchemeType.ApiKey, In: OpenApiSecurityApiKeyLocation.Header } ||
+                securityScheme is { Type: OpenApiSecuritySchemeType.Http } &&
+                string.Equals(securityScheme.Scheme, "bearer", StringComparison.OrdinalIgnoreCase));
 
+        foreach (var securityScheme in securitySchemes)
+        {
             if (securityScheme.Type == OpenApiSecuritySchemeType.ApiKey
                 && securityScheme.In == OpenApiSecurityApiKeyLocation.Header
                 && !operationModel.Parameters.Any(p => p.Kind == OpenApiParameterKind.Header && p.IsHeader && p.Name == securityScheme.Name))

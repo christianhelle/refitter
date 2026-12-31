@@ -69,7 +69,8 @@ public class GenerateJsonSerializerContextTests
         var generatedCode = await GenerateCode(generateJsonSerializerContext: true);
 
         generatedCode.Should().Contain("[global::System.Text.Json.Serialization.JsonSerializable(typeof(User))]");
-        generatedCode.Should().Contain("internal partial class UsersApiSerializerContext : global::System.Text.Json.Serialization.JsonSerializerContext");
+        generatedCode.Should().Contain("internal static class UsersApiSerializerContext");
+        generatedCode.Should().Contain("internal partial class RefitterGeneratedJsonSerializerContext_");
     }
 
     [TestCategory("Integration")]
@@ -91,7 +92,8 @@ public class GenerateJsonSerializerContextTests
             contractsNamespace: "GeneratedCode.Contracts");
 
         generatedCode.Should().Contain("namespace GeneratedCode.Contracts");
-        generatedCode.Should().Contain("internal partial class UsersApiSerializerContext : global::System.Text.Json.Serialization.JsonSerializerContext");
+        generatedCode.Should().Contain("internal static class UsersApiSerializerContext");
+        generatedCode.Should().Contain("internal partial class RefitterGeneratedJsonSerializerContext_");
         BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
     }
 

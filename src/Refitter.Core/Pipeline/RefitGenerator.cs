@@ -42,7 +42,7 @@ public class RefitGenerator(
         if (settings == null) throw new ArgumentNullException(nameof(settings));
 
         var openApiDocument = await OpenApiDocumentFactory
-            .CreateAsync(documentSets, cancellationToken)
+            .CreateAsync(documentSets, settings.MultipleInterfaces, cancellationToken)
             .ConfigureAwait(false);
         var processed = RefitDocumentFilter.FilterByTags(openApiDocument, settings.IncludeTags);
         processed = RefitDocumentFilter.FilterByPath(processed, settings.IncludePathMatches);

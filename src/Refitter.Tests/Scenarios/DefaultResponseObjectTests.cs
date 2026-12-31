@@ -150,7 +150,7 @@ components:
     public async Task Should_Generate_User_Contract()
     {
         string generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("public partial class User");
+        generatedCode.Should().Contain("public class User");
         generatedCode.Should().Contain("public string Id { get; set; }");
         generatedCode.Should().Contain("public string Name { get; set; }");
         generatedCode.Should().Contain("public string Email { get; set; }");
@@ -160,7 +160,7 @@ components:
     public async Task Should_Generate_Category_Contract()
     {
         string generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("public partial class Category");
+        generatedCode.Should().Contain("public class Category");
         generatedCode.Should().Contain("public string Id { get; set; }");
         generatedCode.Should().Contain("public string Name { get; set; }");
     }

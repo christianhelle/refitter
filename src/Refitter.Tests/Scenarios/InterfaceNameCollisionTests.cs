@@ -36,7 +36,7 @@ public class InterfaceNameCollisionTests
     {
         var generatedCode = await GenerateCode();
         generatedCode.Should().Contain("public partial interface IPet2");
-        generatedCode.Should().Contain("public partial class IPet");
+        generatedCode.Should().Contain("public class IPet");
         generatedCode.Should().Contain("Task<IPet> GetPet(");
     }
 
@@ -45,7 +45,7 @@ public class InterfaceNameCollisionTests
     {
         var generatedCode = await GenerateCode(settings => settings.ContractTypeSuffix = "Dto");
         generatedCode.Should().Contain("public partial interface IPet\r\n".Replace("\r\n", Environment.NewLine));
-        generatedCode.Should().Contain("public partial class IPetDto");
+        generatedCode.Should().Contain("public class IPetDto");
     }
 
     [TestMethod]
@@ -56,7 +56,7 @@ public class InterfaceNameCollisionTests
         var sut = await RefitGenerator.CreateAsync(settings);
         var generatedCode = sut.Generate();
 
-        generatedCode.Should().Contain("public partial class IPet");
+        generatedCode.Should().Contain("public class IPet");
         generatedCode.Should().Contain("public partial interface IPet2");
     }
 
@@ -70,7 +70,7 @@ public class InterfaceNameCollisionTests
         var sut = await RefitGenerator.CreateAsync(settings);
         var generatedCode = sut.Generate();
 
-        generatedCode.Should().MatchRegex(@"public partial class IPet\s");
+        generatedCode.Should().MatchRegex(@"public class IPet\s");
         generatedCode.Should().Contain("public partial interface IPet2");
         BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
     }

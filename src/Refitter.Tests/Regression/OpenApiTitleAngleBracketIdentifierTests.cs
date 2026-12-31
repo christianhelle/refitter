@@ -41,7 +41,9 @@ public class OpenApiTitleAngleBracketIdentifierTests
         string generatedCode = await GenerateCode();
 
         generatedCode.Should().Contain("partial interface IInvoiceClientAPI");
-        generatedCode.Should().Contain("internal partial class InvoiceClientAPISerializerContext : global::System.Text.Json.Serialization.JsonSerializerContext");
+        generatedCode.Should().Contain("internal static class InvoiceClientAPISerializerContext");
+        generatedCode.Should().Contain("internal partial class RefitterGeneratedJsonSerializerContext_");
+        generatedCode.Should().NotContain("internal partial class InvoiceClientAPISerializerContext");
         generatedCode.Should().NotContain("IInvoice<Client>API");
         generatedCode.Should().NotContain("Invoice<Client>APISerializerContext");
     }

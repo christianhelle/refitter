@@ -88,7 +88,7 @@ public class BlockerRegressions
 
         // Assert: Original "PetDto" should remain unchanged, "Pet" should not double-suffix to "PetDtoDto"
         result.Should().NotContain("PetDtoDto");
-        result.Should().Contain("public partial class PetDto");
+        result.Should().Contain("public class PetDto");
     }
 
     [TestMethod]
@@ -319,8 +319,8 @@ public class BlockerRegressions
 
         // NSwag capitalizes schema names, so "class" becomes "Class" which doesn't need escaping
         // But parameter names with keywords should still be escaped
-        generatedCode.Should().Contain("partial class Class");
-        generatedCode.Should().Contain("partial class Event");
+        generatedCode.Should().Contain("class Class");
+        generatedCode.Should().Contain("class Event");
 
         // Parameter names that are keywords should be escaped
         generatedCode.Should().Contain("@class");
