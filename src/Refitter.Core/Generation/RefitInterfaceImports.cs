@@ -14,7 +14,8 @@ internal static class RefitInterfaceImports
 
     public static string[] GetImportedNamespaces(
         RefitGeneratorSettings settings,
-        bool usesHttpResponseMessage = false)
+        bool usesHttpResponseMessage = false,
+        bool usesStream = false)
     {
         var namespaces = new List<string>(defaultNamespases);
 
@@ -35,6 +36,11 @@ internal static class RefitInterfaceImports
         if (usesHttpResponseMessage)
         {
             namespaces.Add("System.Net.Http");
+        }
+
+        if (usesStream)
+        {
+            namespaces.Add("System.IO");
         }
 
         if (settings.ExcludeNamespaces.Length != 0)
@@ -62,9 +68,10 @@ internal static class RefitInterfaceImports
         Justification = "This tool is cross platform")]
     public static string GenerateNamespaceImports(
         RefitGeneratorSettings settings,
-        bool usesHttpResponseMessage = false)
+        bool usesHttpResponseMessage = false,
+        bool usesStream = false)
     {
-        var namespaces = GetImportedNamespaces(settings, usesHttpResponseMessage);
+        var namespaces = GetImportedNamespaces(settings, usesHttpResponseMessage, usesStream);
         return namespaces.Length == 0
             ? string.Empty
             : string.Join(

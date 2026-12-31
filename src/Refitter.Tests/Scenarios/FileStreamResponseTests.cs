@@ -103,32 +103,32 @@ paths:
     }
 
     [TestMethod]
-    public async Task Generates_HttpResponseMessage_For_OctetStream()
+    public async Task Generates_Stream_For_OctetStream()
     {
         string generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("Task<HttpResponseMessage> DownloadFile(string fileId");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> DownloadFile(string fileId");
     }
 
     [TestMethod]
-    public async Task Generates_HttpResponseMessage_For_ImageJpeg()
+    public async Task Generates_Stream_For_ImageJpeg()
     {
         string generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("Task<HttpResponseMessage> GetImage(string imageId");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> GetImage(string imageId");
     }
 
     [TestMethod]
-    public async Task Generates_HttpResponseMessage_For_ApplicationPdf()
+    public async Task Generates_Stream_For_ApplicationPdf()
     {
         string generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("Task<HttpResponseMessage> GetDocument(string docId");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> GetDocument(string docId");
     }
 
     [TestMethod]
-    public async Task Does_Not_Generate_HttpResponseMessage_For_FormUrlEncoded()
+    public async Task Does_Not_Generate_Stream_For_FormUrlEncoded()
     {
         string generatedCode = await GenerateCode();
         generatedCode.Should().Contain("SubmitForm");
-        generatedCode.Should().NotContain("Task<HttpResponseMessage> SubmitForm(");
+        generatedCode.Should().NotContain("Task<global::System.IO.Stream> SubmitForm(");
     }
 
     [TestMethod]
@@ -142,10 +142,10 @@ paths:
     }
 
     [TestMethod]
-    public async Task Generates_HttpResponseMessage_With_IApiResponse_Setting()
+    public async Task Generates_Stream_With_IApiResponse_Setting()
     {
         string generatedCode = await GenerateCode(returnIApiResponse: true);
-        generatedCode.Should().Contain("Task<HttpResponseMessage> DownloadFile(string fileId");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> DownloadFile(string fileId");
     }
 
     private static async Task<string> GenerateCode(bool returnIApiResponse = false)

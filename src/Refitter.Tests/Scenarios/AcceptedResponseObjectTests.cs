@@ -131,10 +131,10 @@ components:
     }
 
     [TestMethod]
-    public async Task Should_Generate_HttpResponseMessage_When_Accepted_Returns_Binary_Content()
+    public async Task Should_Generate_Stream_When_Accepted_Returns_Binary_Content()
     {
         string generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("Task<HttpResponseMessage> CreateExport();");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> CreateExport();");
     }
 
     [TestMethod]

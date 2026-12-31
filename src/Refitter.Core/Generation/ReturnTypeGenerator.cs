@@ -13,6 +13,11 @@ internal class ReturnTypeGenerator(
         RegexOptions.Compiled,
         TimeSpan.FromSeconds(1));
 
+    private static readonly Regex StreamTypeRegex = new(
+        "(Task|IObservable)<Stream>",
+        RegexOptions.Compiled,
+        TimeSpan.FromSeconds(1));
+
     private static readonly Regex ApiResponseTypeRegex = new(
         "(Task|IObservable)<(I)?ApiResponse(<[\\w<>]+>)?>",
         RegexOptions.Compiled,
@@ -29,7 +34,7 @@ internal class ReturnTypeGenerator(
 
         if (IsFileStreamResponse(operation))
         {
-            return $"{GetAsyncOperationType(false)}<HttpResponseMessage>";
+            return $"{GetAsyncOperationType(false)}<global::System.IO.Stream>";
         }
 
         if (ShouldGenerateIAsyncEnumerable() &&
@@ -59,6 +64,9 @@ internal class ReturnTypeGenerator(
 
     public static bool ReturnsHttpResponseMessage(string code) =>
         HttpResponseMessageTypeRegex.IsMatch(code);
+
+    public static bool ReturnsStream(string code) =>
+        StreamTypeRegex.IsMatch(code);
 
     public bool IsApiResponseType(string typeName)
     {
