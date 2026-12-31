@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using NJsonSchema.CodeGeneration;
 using NJsonSchema.CodeGeneration.CSharp;
 using NSwag.CodeGeneration.CSharp;
@@ -15,6 +16,8 @@ namespace Refitter.Core;
 /// <item>Renders the schema property names, the discriminator property name and the discriminator mapping keys
 /// as escaped verbatim string literals, since NJsonSchema interpolates them raw into C# string literals
 /// (GHSA-h924-jfhp-9vjr).</item>
+/// <item>Removes the assembly-wide discriminator type lookup from the generated polymorphic converter and
+/// verifies mapped subtypes are assignable to the base type (GHSA-5gj9-m4xc-cv9f).</item>
 /// </list>
 /// </summary>
 internal class CustomTemplateFactory(
@@ -53,9 +56,25 @@ internal class CustomTemplateFactory(
                     "[System.Text.Json.Serialization.JsonPolymorphic(TypeDiscriminatorPropertyName = \"{{ Discriminator }}\")]",
                     "[System.Text.Json.Serialization.JsonPolymorphic(TypeDiscriminatorPropertyName = \"{{ Discriminator }}\", UnknownDerivedTypeHandling = System.Text.Json.Serialization.JsonUnknownDerivedTypeHandling.FallBackToBaseType, IgnoreUnrecognizedTypeDiscriminators = true)]")
                 .Replace(ClassDeclaration, ClassDeclarationWithCollectionBaseAsClass)),
+            "JsonInheritanceConverter" => HardenJsonInheritanceConverter(templateText),
             _ => templateText,
         };
     }
+
+    private static readonly Regex ArbitraryDiscriminatorTypeLookup = new(
+        @"\r?\n\s*var typeName = objectType\.Namespace \+ ""\."" \+ discriminatorValue;\r?\n\s*var subtype = System\.Reflection\.IntrospectionExtensions\.GetTypeInfo\(objectType\)\.Assembly\.GetType\(typeName\);\r?\n\s*if \(subtype != null\)\r?\n\s*\{\r?\n\s*return subtype;\r?\n\s*\}",
+        RegexOptions.Compiled);
+
+    private static string HardenJsonInheritanceConverter(string templateText) =>
+        ArbitraryDiscriminatorTypeLookup.Replace(
+                templateText,
+                string.Empty)
+            .Replace(
+                "if (attribute.Key == discriminatorValue)",
+                "if (attribute.Key == discriminatorValue && baseType.IsAssignableFrom(attribute.Type))")
+            .Replace(
+                "if (attribute.Key == discriminator)",
+                "if (attribute.Key == discriminator && objectType.IsAssignableFrom(attribute.Type))");
 
     // C# escape sequences for the characters that end a regular string literal or the line it is on.
     // The backslash goes first, so the backslashes added by the others are not escaped again.
