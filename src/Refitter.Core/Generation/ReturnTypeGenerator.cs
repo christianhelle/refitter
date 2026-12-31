@@ -34,7 +34,7 @@ internal class ReturnTypeGenerator(
 
         if (IsFileStreamResponse(operation))
         {
-            return $"{GetAsyncOperationType(false)}<Stream>";
+            return $"{GetAsyncOperationType(false)}<global::System.IO.Stream>";
         }
 
         if (ShouldGenerateIAsyncEnumerable() &&

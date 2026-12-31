@@ -6,7 +6,7 @@ using Refitter.Tests.TestUtilities;
 namespace Refitter.Tests.Scenarios;
 
 /// <summary>
-/// File responses return Stream, which needs System.IO without implicit usings (#1272).
+/// File responses return a fully qualified Stream so consumer-defined contract names cannot shadow it (#1272).
 /// </summary>
 [TestClass]
 public class FileResponseUsingsTests
@@ -29,15 +29,15 @@ public class FileResponseUsingsTests
     }
 
     [TestMethod]
-    public async Task Generates_System_IO_Using()
+    public async Task Generates_Fully_Qualified_Stream_Type()
     {
         var generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("using System.IO;");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> Download();");
         generatedCode.Should().NotContain("using System.Net.Http;");
     }
 
     [TestMethod]
-    public async Task Generates_System_IO_Using_In_Each_File()
+    public async Task Generates_Fully_Qualified_Stream_Type_In_Each_File()
     {
         var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(OpenApiSpec);
         var settings = new RefitGeneratorSettings
@@ -47,9 +47,18 @@ public class FileResponseUsingsTests
         };
 
         var sut = await RefitGenerator.CreateAsync(settings);
-        var interfaceFile = sut.GenerateMultipleFiles().Files.First(f => f.Content.Contains("Task<Stream>"));
-        interfaceFile.Content.Should().Contain("using System.IO;");
+        var interfaceFile = sut.GenerateMultipleFiles().Files.First(f => f.Content.Contains("Task<global::System.IO.Stream>"));
         interfaceFile.Content.Should().NotContain("using System.Net.Http;");
+    }
+
+    [TestMethod]
+    public async Task Generates_System_IO_Using_For_Unqualified_Stream_Override()
+    {
+        var generatedCode = await GenerateCode(settings =>
+            settings.ResponseTypeOverride["Download"] = "Stream");
+
+        generatedCode.Should().Contain("Task<Stream> Download();");
+        generatedCode.Should().Contain("using System.IO;");
     }
 
     [TestMethod]

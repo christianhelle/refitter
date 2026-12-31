@@ -41,9 +41,8 @@ public class BinaryResponseCredentialLeakTests
     {
         var generatedCode = await GenerateCode();
 
-        generatedCode.Should().Contain("Task<Stream> DownloadBinary();");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> DownloadBinary();");
         generatedCode.Should().NotContain("HttpResponseMessage");
-        generatedCode.Should().Contain("using System.IO;");
         generatedCode.Should().NotContain("using System.Net.Http;");
     }
 
@@ -57,6 +56,59 @@ public class BinaryResponseCredentialLeakTests
         generatedCode.Should().Contain("using System.Net.Http;");
     }
 
+    [TestMethod]
+    public async Task Binary_Response_Does_Not_Bind_To_Contract_Named_Stream()
+    {
+        const string specWithStreamContract = """
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "FileApi", "version": "1.0.0" },
+              "paths": {
+                "/binary": {
+                  "get": {
+                    "operationId": "DownloadBinary",
+                    "responses": {
+                      "200": {
+                        "description": "binary response",
+                        "content": {
+                          "application/octet-stream": {
+                            "schema": { "type": "string", "format": "binary" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "/stream": {
+                  "get": {
+                    "operationId": "GetStream",
+                    "responses": {
+                      "200": {
+                        "description": "json response",
+                        "content": {
+                          "application/json": {
+                            "schema": { "$ref": "#/components/schemas/Stream" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "components": {
+                "schemas": {
+                  "Stream": { "type": "object", "properties": { "value": { "type": "string" } } }
+                }
+              }
+            }
+            """;
+        var generatedCode = await GenerateCode(spec: specWithStreamContract);
+
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> DownloadBinary();");
+        generatedCode.Should().Contain("Task<Stream> GetStream();");
+        generatedCode.Should().Contain("public class Stream");
+    }
+
     [TestCategory("Integration")]
     [TestMethod]
     public async Task Generated_Code_Builds_Without_Implicit_Usings()
@@ -65,9 +117,11 @@ public class BinaryResponseCredentialLeakTests
         BuildHelper.BuildCSharpWithoutImplicitUsings(generatedCode).Should().BeTrue();
     }
 
-    private static async Task<string> GenerateCode(Action<RefitGeneratorSettings>? configure = null)
+    private static async Task<string> GenerateCode(
+        Action<RefitGeneratorSettings>? configure = null,
+        string spec = OpenApiSpec)
     {
-        var swaggerFile = await SwaggerFileHelper.CreateSwaggerJsonFile(OpenApiSpec);
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerJsonFile(spec);
         try
         {
             var settings = new RefitGeneratorSettings

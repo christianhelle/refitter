@@ -106,21 +106,21 @@ paths:
     public async Task Generates_Stream_For_OctetStream()
     {
         string generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("Task<Stream> DownloadFile(string fileId");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> DownloadFile(string fileId");
     }
 
     [TestMethod]
     public async Task Generates_Stream_For_ImageJpeg()
     {
         string generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("Task<Stream> GetImage(string imageId");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> GetImage(string imageId");
     }
 
     [TestMethod]
     public async Task Generates_Stream_For_ApplicationPdf()
     {
         string generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("Task<Stream> GetDocument(string docId");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> GetDocument(string docId");
     }
 
     [TestMethod]
@@ -128,7 +128,7 @@ paths:
     {
         string generatedCode = await GenerateCode();
         generatedCode.Should().Contain("SubmitForm");
-        generatedCode.Should().NotContain("Task<Stream> SubmitForm(");
+        generatedCode.Should().NotContain("Task<global::System.IO.Stream> SubmitForm(");
     }
 
     [TestMethod]
@@ -145,7 +145,7 @@ paths:
     public async Task Generates_Stream_With_IApiResponse_Setting()
     {
         string generatedCode = await GenerateCode(returnIApiResponse: true);
-        generatedCode.Should().Contain("Task<Stream> DownloadFile(string fileId");
+        generatedCode.Should().Contain("Task<global::System.IO.Stream> DownloadFile(string fileId");
     }
 
     private static async Task<string> GenerateCode(bool returnIApiResponse = false)
