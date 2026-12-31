@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Stop emitting partial on generated contract types ([#1513](https://github.com/christianhelle/refitter/pull/1513)) ([@christianhelle](https://github.com/christianhelle/))
 - Isolate generated serializer context from consumer partial types ([#1512](https://github.com/christianhelle/refitter/pull/1512)) ([@christianhelle](https://github.com/christianhelle/))
 - Qualify colliding response DTO names without contracts ([#1511](https://github.com/christianhelle/refitter/pull/1511)) ([@christianhelle](https://github.com/christianhelle/))
 - Harden generated polymorphic discriminator resolution ([#1510](https://github.com/christianhelle/refitter/pull/1510)) ([@christianhelle](https://github.com/christianhelle/))
