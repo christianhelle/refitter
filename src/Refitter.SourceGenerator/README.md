@@ -107,6 +107,10 @@ The following is an example `.refitter` file
     "^/pet/.*",
     "^/store/.*"
   ],
+  "includeOperationIds": [ // Optional. Only include operations that match the provided operation IDs (exact, case-sensitive)
+    "getPetById",
+    "findPetsByStatus"
+  ],
   "trimUnusedSchema": false, // Optional. Default=false
   "keepSchemaPatterns": [ // Optional. Force to keep matching schema, uses regular expressions. Use together with trimUnusedSchema=true
     "^Model$",
@@ -227,6 +231,7 @@ The following is an example `.refitter` file using multiple OpenAPI specificatio
 - `excludeNamespaces` - A collection of regular expressions to exclude namespaces from the generated file. A use case for this is when your project has global usings where these namespaces would be redundant. Default is empty
 - `includeTags` - A collection of tags to use a filter for including endpoints that contain this tag.
 - `includePathMatches` - A collection of regular expressions used to filter paths.
+- `includeOperationIds` - A collection of OpenAPI `operationId` values to include (exact, case-sensitive match). Operations without an `operationId` are excluded when this filter is set. When combined with `includeTags` or `includePathMatches`, filters narrow each other (AND). Deprecated operations are still excluded when `generateDeprecatedOperations` is `false`.
 - `generateDeprecatedOperations` - a boolean indicating whether deprecated operations should be generated or skipped. Default is `true`
 - `operationNameTemplate` - Generate operation names using pattern. This must contain the string {operationName}. An example usage of this could be `{operationName}Async` to suffix all method names with Async. When using multiple interfaces with `ByEndpoint`, this is name of the Execute() method in the interface where all instances of the string '{operationName}' is replaced with 'Execute'
 - `optionalParameters` - Generate non-required parameters as nullable optional parameters

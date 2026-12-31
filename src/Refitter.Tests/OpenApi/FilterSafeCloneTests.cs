@@ -98,6 +98,28 @@ public class FilterSafeCloneTests
         }
     }
 
+    [TestMethod]
+    public async Task FilterByOperationIds_Rejects_An_Existing_Local_File_Reference()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "refitter-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var referenced = Path.Combine(directory, "schema.json");
+            await File.WriteAllTextAsync(referenced, "{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"string\"}}}");
+            var document = CreateDocumentWithExternalSchema(referenced);
+
+            var act = () => RefitDocumentFilter.FilterByOperationIds(document, ["Probe"]);
+
+            act.Should().Throw<ReferenceResolutionException>()
+                .WithMessage("*does not fetch external references*");
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static OpenApiDocument CreateDocumentWithExternalSchema(string reference)
     {
         var schema = new JsonSchema { Type = JsonObjectType.Object };

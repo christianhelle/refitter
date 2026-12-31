@@ -86,6 +86,13 @@ public static class GenerationOrchestrator
             .FirstOrDefault(d => d.Kind == RunnerDiagnosticKind.AllPathsFiltered);
         if (filteredPaths != null)
             reporter.ReportAllPathsFilteredWarning(generatorSettings.IncludePathMatches);
+
+        var missingOperationIds = result.Diagnostics
+            .Where(d => d.Kind == RunnerDiagnosticKind.OperationIdNotFound)
+            .Select(d => d.Message)
+            .ToArray();
+        if (missingOperationIds.Length > 0)
+            reporter.ReportOperationIdNotFoundWarnings(missingOperationIds);
     }
 
     private static async Task<int> HandleFailureAsync(

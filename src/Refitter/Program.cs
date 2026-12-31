@@ -130,6 +130,14 @@ internal static class Program
                 configuration
                     .AddExample(
                         DefaultOpenApiPath,
+                        "--operation-id",
+                        "getPetById",
+                        "--operation-id",
+                        "addPet");
+
+                configuration
+                    .AddExample(
+                        DefaultOpenApiPath,
                         "--trim-unused-schema");
 
                 configuration

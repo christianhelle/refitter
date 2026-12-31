@@ -140,6 +140,9 @@ internal sealed class SimpleGenerationReporter : IGenerationReporter
         Console.WriteLine();
     }
 
+    public void ReportOperationIdNotFoundWarnings(IReadOnlyList<string> warnings) =>
+        OperationIdWarningWriter.Write(warnings, "WARNING: ");
+
     public void ReportSettingsFileGenerated(string settingsFilePath)
     {
         Console.WriteLine($"Settings file written to: {settingsFilePath}");

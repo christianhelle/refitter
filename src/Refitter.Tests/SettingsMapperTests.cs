@@ -309,6 +309,20 @@ public class SettingsMapperTests
     }
 
     [TestMethod]
+    public void Map_Should_Map_OperationIds_To_IncludeOperationIds()
+    {
+        var settings = new Settings
+        {
+            OpenApiPath = "https://example.com/openapi.json",
+            OperationIds = ["getPets", "createPet"],
+        };
+
+        var result = SettingsMapper.Map(settings);
+
+        result.IncludeOperationIds.Should().BeEquivalentTo("getPets", "createPet");
+    }
+
+    [TestMethod]
     public void Map_Should_Map_OptionalNullableParameters_To_OptionalParameters()
     {
         var settings = new Settings
@@ -498,6 +512,20 @@ public class SettingsMapperTests
         var result = SettingsMapper.Map(settings);
 
         result.IncludeTags.Should().BeEmpty();
+    }
+
+    [TestMethod]
+    public void Map_Should_Handle_Null_OperationIds()
+    {
+        var settings = new Settings
+        {
+            OpenApiPath = "https://example.com/openapi.json",
+            OperationIds = null,
+        };
+
+        var result = SettingsMapper.Map(settings);
+
+        result.IncludeOperationIds.Should().BeEmpty();
     }
 
     [TestMethod]

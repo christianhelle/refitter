@@ -10,4 +10,7 @@ public enum RunnerDiagnosticKind
 
     /// <summary>The include path patterns filtered out every path of the OpenAPI document.</summary>
     AllPathsFiltered,
+
+    /// <summary>One or more operation IDs in includeOperationIds were not found in the OpenAPI document.</summary>
+    OperationIdNotFound,
 }

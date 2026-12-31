@@ -88,6 +88,7 @@ internal static class KnownSettings
         { "ignoredOperationHeaders", null },
         { "immutableRecords", null },
         { "includeInheritanceHierarchy", null },
+        { "includeOperationIds", null },
         { "includePathMatches", null },
         { "includeTags", null },
         { "keepSchemaPatterns", null },

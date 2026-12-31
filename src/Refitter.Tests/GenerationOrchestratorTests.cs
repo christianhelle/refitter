@@ -510,6 +510,69 @@ public class GenerationOrchestratorTests
     }
 
     [TestMethod]
+    public async Task RunAsync_With_Unmatched_IncludeOperationIds_Shows_Warning()
+    {
+        var workspace = Path.Combine(
+            AppContext.BaseDirectory,
+            "GenerationOrchestratorTests",
+            Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var openApiPath = Path.Combine(workspace, "spec.json");
+            var outputPath = Path.Combine(workspace, "Output.cs");
+            Directory.CreateDirectory(workspace);
+
+            File.WriteAllText(
+                openApiPath,
+                """
+                {
+                  "openapi": "3.0.0",
+                  "info": { "title": "Test API", "version": "1.0.0" },
+                  "paths": {
+                    "/pets": {
+                      "get": {
+                        "operationId": "GetPets",
+                        "responses": { "200": { "description": "ok" } }
+                      }
+                    }
+                  }
+                }
+                """);
+
+            var settings = new RefitGeneratorSettings
+            {
+                OpenApiPath = openApiPath,
+                Namespace = "TestNamespace",
+                GenerateContracts = false,
+                GenerateClients = true,
+                IncludeOperationIds = ["getpets"],
+            };
+
+            var cliSettings = new Settings
+            {
+                OpenApiPath = openApiPath,
+                OutputPath = outputPath,
+                NoLogging = true,
+                NoBanner = true,
+                SkipValidation = true,
+            };
+
+            var reporter = new TestGenerationReporter();
+            var result = await GenerationOrchestrator.RunAsync(settings, cliSettings, reporter, default);
+
+            result.Should().Be(0);
+            reporter.OperationIdNotFoundWarnings.Should().ContainSingle()
+                .Which.Should().Contain("Did you mean 'GetPets'?");
+        }
+        finally
+        {
+            if (Directory.Exists(workspace))
+                Directory.Delete(workspace, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public async Task RunAsync_With_SkipValidation_False_And_Valid_Spec_Succeeds()
     {
         var workspace = Path.Combine(
@@ -1003,6 +1066,7 @@ public class GenerationOrchestratorTests
         public List<Warning> ConfigurationWarnings { get; } = [];
         public bool AllPathsFilteredWarningCalled { get; private set; }
         public IReadOnlyList<string> AllPathsFilteredMatchPatterns { get; private set; } = [];
+        public IReadOnlyList<string> OperationIdNotFoundWarnings { get; private set; } = [];
 
         public void ReportHeader(string version) { }
         public void ReportSupportKey(string supportKey) { }
@@ -1027,6 +1091,11 @@ public class GenerationOrchestratorTests
         {
             AllPathsFilteredWarningCalled = true;
             AllPathsFilteredMatchPatterns = matchPatterns;
+        }
+
+        public void ReportOperationIdNotFoundWarnings(IReadOnlyList<string> warnings)
+        {
+            OperationIdNotFoundWarnings = warnings;
         }
 
         public void ReportSettingsFileGenerated(string settingsFilePath) { }

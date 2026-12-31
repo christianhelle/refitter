@@ -32,6 +32,7 @@ internal static class SettingsMapper
             : Core.TypeAccessibility.Public;
         result.IncludePathMatches = settings.MatchPaths ?? [];
         result.IncludeTags = settings.Tags ?? [];
+        result.IncludeOperationIds = settings.OperationIds ?? [];
         result.OptionalParameters = settings.OptionalNullableParameters;
         result.ContractsOutputFolder = settings.ContractsOutputPath ?? settings.OutputPath;
         result.GenerateMultipleFiles = settings.GenerateMultipleFiles

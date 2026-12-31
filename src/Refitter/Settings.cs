@@ -184,6 +184,11 @@ public sealed class Settings : CommandSettings
     [DefaultValue(new string[0])]
     public string[]? Tags { get; set; } = [];
 
+    [Description("Only include operations that match the provided operation ID. May be set multiple times and result in OR'ed evaluation.")]
+    [CommandOption("--operation-id")]
+    [DefaultValue(new string[0])]
+    public string[]? OperationIds { get; set; } = [];
+
     [Description("Skip validation of the OpenAPI specification")]
     [CommandOption("--skip-validation")]
     public bool SkipValidation { get; set; }

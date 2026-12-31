@@ -33,6 +33,7 @@ EXAMPLES:
     refitter ./openapi.json --multiple-interfaces ByEndpoint
     refitter ./openapi.json --tag Pet --tag Store --tag User
     refitter ./openapi.json --match-path '^/pet/.*'
+    refitter ./openapi.json --operation-id getPetById --operation-id addPet
     refitter ./openapi.json --trim-unused-schema
     refitter ./openapi.json --trim-unused-schema  --keep-schema '^Model$' --keep-schema '^Person.+'
     refitter ./openapi.json --no-deprecated-operations
@@ -80,6 +81,7 @@ OPTIONS:
                                                                  - Contracts.cs
         --match-path                                             Only include Paths that match the provided regular expression. May be set multiple times
         --tag                                                    Only include Endpoints that contain this tag. May be set multiple times and result in OR'ed evaluation
+        --operation-id                                           Only include operations that match the provided operation ID. May be set multiple times and result in OR'ed evaluation
         --skip-validation                                        Skip validation of the OpenAPI specification
         --no-deprecated-operations                               Don't generate deprecated operations
         --operation-name-template                                Generate operation names using pattern. When using --multiple-interfaces ByEndpoint, this is name of the Execute() method in the interface where all instances of the string '{operationName}' is replaced with 'Execute'
