@@ -40,6 +40,7 @@ internal class CSharpClientGeneratorFactory
     [
         new DisableAdditionalPropertiesMutator(schema.GenerateDefaultAdditionalProperties),
         new ForceAdditionalPropertiesMutator(schema.ForceAdditionalProperties),
+        new PromoteConstrainedRequestBodyMutator(),
         new FlattenPrimitiveAllOfMutator(),
         new OneOfDiscriminatorToAllOfMutator(),
         new InlineOneOfDerivedTypesToBaseTypeMutator(),
