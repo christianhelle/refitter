@@ -11,14 +11,15 @@ internal static class UriCredentialRedactor
 {
     internal const string Placeholder = "***";
 
-    internal const string Pattern = @"(?<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*:(?:\\?/){2})[^/?#\s""<>]*@";
+    internal const string Pattern = @"(?<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*:(?:\\?/){2})[^/?#\r\n""<>]*@";
 
     internal const string TimedOutMessage = "<message redacted>";
 
-    // The authority of a URL runs from "://" to the next '/', '?', '#', whitespace, double quote or angle
-    // bracket. JSON may escape each slash as "\/", so ":\/\/" starts an authority too. Apostrophes are valid
-    // in user-info, so they do not end it. The user-info ends at the last '@' within the authority, so an
-    // unencoded '@' in a password is redacted too
+    // The authority of a URL runs from "://" to the next '/', '?', '#', newline, double quote or angle
+    // bracket. Whitespace is allowed because Uri accepts raw spaces and tabs in user-info. JSON may escape
+    // each slash as "\/", so ":\/\/" starts an authority too. Apostrophes are valid in user-info, so they do
+    // not end it. The user-info ends at the last '@' within the authority, so an unencoded '@' in a password
+    // is redacted too
     private static readonly Regex UserInfo = new(Pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     // A query parameter name and value, introduced by the '?' that starts a query or the '&' that starts the
