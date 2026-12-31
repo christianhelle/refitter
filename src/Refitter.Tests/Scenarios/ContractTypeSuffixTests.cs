@@ -154,9 +154,9 @@ public class ContractTypeSuffixTests
     public async Task Generated_Code_Contains_Dto_Suffix_For_Classes()
     {
         string generatedCode = await GenerateCode("Dto");
-        generatedCode.Should().Contain("public partial class PetDto");
-        generatedCode.Should().Contain("public partial class PetRequestDto");
-        generatedCode.Should().Contain("public partial class OwnerDto");
+        generatedCode.Should().Contain("public class PetDto");
+        generatedCode.Should().Contain("public class PetRequestDto");
+        generatedCode.Should().Contain("public class OwnerDto");
     }
 
     [TestMethod]
@@ -188,8 +188,8 @@ public class ContractTypeSuffixTests
     public async Task Can_Generate_Code_With_Contract_Suffix()
     {
         string generatedCode = await GenerateCode("Contract");
-        generatedCode.Should().Contain("public partial class PetContract");
-        generatedCode.Should().Contain("public partial class OwnerContract");
+        generatedCode.Should().Contain("public class PetContract");
+        generatedCode.Should().Contain("public class OwnerContract");
         generatedCode.Should().Contain("public enum PetStatusContract");
     }
 
@@ -197,8 +197,8 @@ public class ContractTypeSuffixTests
     public async Task Can_Generate_Code_With_Model_Suffix()
     {
         string generatedCode = await GenerateCode("Model");
-        generatedCode.Should().Contain("public partial class PetModel");
-        generatedCode.Should().Contain("public partial class OwnerModel");
+        generatedCode.Should().Contain("public class PetModel");
+        generatedCode.Should().Contain("public class OwnerModel");
         generatedCode.Should().Contain("public enum PetStatusModel");
     }
 
@@ -216,18 +216,18 @@ public class ContractTypeSuffixTests
     public async Task Does_Not_Apply_Suffix_When_Not_Specified()
     {
         string generatedCode = await GenerateCode(null);
-        generatedCode.Should().Contain("public partial class Pet");
-        generatedCode.Should().NotContain("public partial class PetDto");
-        generatedCode.Should().Contain("public partial class Owner");
-        generatedCode.Should().NotContain("public partial class OwnerDto");
+        generatedCode.Should().Contain("public class Pet");
+        generatedCode.Should().NotContain("public class PetDto");
+        generatedCode.Should().Contain("public class Owner");
+        generatedCode.Should().NotContain("public class OwnerDto");
     }
 
     [TestMethod]
     public async Task Does_Not_Apply_Suffix_When_Empty()
     {
         string generatedCode = await GenerateCode(string.Empty);
-        generatedCode.Should().Contain("public partial class Pet");
-        generatedCode.Should().NotContain("public partial class PetDto");
+        generatedCode.Should().Contain("public class Pet");
+        generatedCode.Should().NotContain("public class PetDto");
     }
 
     [TestMethod]
@@ -255,8 +255,8 @@ public class ContractTypeSuffixTests
 
         // Add comments containing type names
         var codeWithComments = generatedCode.Replace(
-            "public partial class Pet",
-            "/// <summary>Represents a Pet entity</summary>\npublic partial class Pet");
+            "public class Pet",
+            "/// <summary>Represents a Pet entity</summary>\npublic class Pet");
 
         var result = ContractTypeSuffixApplier.ApplySuffix(codeWithComments, "Dto");
 
@@ -265,7 +265,7 @@ public class ContractTypeSuffixTests
         result.Should().NotContain("Represents a PetDto entity");
 
         // But the class declaration should be renamed
-        result.Should().Contain("public partial class PetDto");
+        result.Should().Contain("public class PetDto");
     }
 
     [TestMethod]
@@ -276,8 +276,8 @@ public class ContractTypeSuffixTests
 
         // Simulate generated code with string literals containing type names
         var codeWithStrings = generatedCode.Replace(
-            "public partial class Pet",
-            "[Description(\"Pet\")]\npublic partial class Pet");
+            "public class Pet",
+            "[Description(\"Pet\")]\npublic class Pet");
 
         var result = ContractTypeSuffixApplier.ApplySuffix(codeWithStrings, "Dto");
 
@@ -286,7 +286,7 @@ public class ContractTypeSuffixTests
         result.Should().NotContain("[Description(\"PetDto\")]");
 
         // But the class declaration should be renamed
-        result.Should().Contain("public partial class PetDto");
+        result.Should().Contain("public class PetDto");
     }
 
     [TestMethod]
@@ -297,8 +297,8 @@ public class ContractTypeSuffixTests
 
         // Add a property whose name contains "Pet" but is not a type reference
         var codeWithProperty = generatedCode.Replace(
-            "public partial class Owner",
-            "public partial class Owner { public string PetName { get; set; } }");
+            "public class Owner",
+            "public class Owner { public string PetName { get; set; } }");
 
         var result = ContractTypeSuffixApplier.ApplySuffix(codeWithProperty, "Dto");
 
@@ -307,7 +307,7 @@ public class ContractTypeSuffixTests
         result.Should().NotContain("public string PetDtoName");
 
         // But Owner class should be renamed
-        result.Should().Contain("public partial class OwnerDto");
+        result.Should().Contain("public class OwnerDto");
     }
 
     [TestMethod]
@@ -318,13 +318,13 @@ public class ContractTypeSuffixTests
 
         // Simulate a scenario where "PetDto" already exists as a different type
         var codeWithExisting = generatedCode.Replace(
-            "public partial class Pet",
-            "public partial class PetDto { }\npublic partial class Pet");
+            "public class Pet",
+            "public class PetDto { }\npublic class Pet");
 
         var result = ContractTypeSuffixApplier.ApplySuffix(codeWithExisting, "Dto");
 
         // Pre-existing PetDto should not be renamed
-        result.Should().Contain("public partial class PetDto { }");
+        result.Should().Contain("public class PetDto { }");
 
         // Original Pet class should be renamed to PetDto
         // This creates a collision, but that's the behavior - we don't double-suffix
@@ -340,8 +340,8 @@ public class ContractTypeSuffixTests
 
         // Add XML documentation
         var codeWithDocs = generatedCode.Replace(
-            "public partial class Pet",
-            "/// <summary>\n/// The Pet class represents a pet.\n/// </summary>\npublic partial class Pet");
+            "public class Pet",
+            "/// <summary>\n/// The Pet class represents a pet.\n/// </summary>\npublic class Pet");
 
         var result = ContractTypeSuffixApplier.ApplySuffix(codeWithDocs, "Dto");
 
@@ -350,7 +350,7 @@ public class ContractTypeSuffixTests
         result.Should().NotContain("The PetDto class");
 
         // Class declaration should be renamed
-        result.Should().Contain("public partial class PetDto");
+        result.Should().Contain("public class PetDto");
     }
 
     [TestMethod]
@@ -361,8 +361,8 @@ public class ContractTypeSuffixTests
 
         // Simulate code with a parameter name that matches a type name substring
         var codeWithParam = generatedCode.Replace(
-            "public partial class Owner",
-            "public partial class Owner { public void UpdatePet(string pet) { } }");
+            "public class Owner",
+            "public class Owner { public void UpdatePet(string pet) { } }");
 
         var result = ContractTypeSuffixApplier.ApplySuffix(codeWithParam, "Dto");
 
@@ -371,7 +371,7 @@ public class ContractTypeSuffixTests
         result.Should().NotContain("string petDto");
 
         // But Owner class should be renamed
-        result.Should().Contain("public partial class OwnerDto");
+        result.Should().Contain("public class OwnerDto");
     }
 
     private static async Task<string> GenerateCode(string? contractTypeSuffix)

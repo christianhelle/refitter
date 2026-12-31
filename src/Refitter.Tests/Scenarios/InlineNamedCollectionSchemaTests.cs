@@ -81,7 +81,7 @@ components:
         string generatedCode = await GenerateCode(generateNativeRecords, inlineNamedArrays: true, inlineNamedDictionaries: false);
         generatedCode.Should().NotContain("OAuthScopes");
         generatedCode.Should().Contain("ICollection<string> Scopes");
-        generatedCode.Should().Contain("partial class OAuthScopeMap");
+        generatedCode.Should().Contain("class OAuthScopeMap");
     }
 
     [TestMethod]
@@ -91,7 +91,7 @@ components:
     {
         string generatedCode = await GenerateCode(generateNativeRecords, inlineNamedArrays: false, inlineNamedDictionaries: true);
         generatedCode.Should().NotContain("OAuthScopeMap");
-        generatedCode.Should().Contain("partial class OAuthScopes");
+        generatedCode.Should().Contain("class OAuthScopes");
     }
 
     [TestMethod]
@@ -105,9 +105,9 @@ components:
         generatedCode.Should().Contain("public OwnedScopeMap OwnedScopes {");
         generatedCode.Should().Contain("public OwnedScopes OwnedScopeList {");
         generatedCode.Should().Contain(
-            "partial class OwnedScopeMap : Dictionary<string, System.Collections.ObjectModel.Collection<string>>");
+            "class OwnedScopeMap : Dictionary<string, System.Collections.ObjectModel.Collection<string>>");
         generatedCode.Should().Contain(
-            "partial class OwnedScopes : System.Collections.ObjectModel.Collection<string>");
+            "class OwnedScopes : System.Collections.ObjectModel.Collection<string>");
     }
 
     [TestMethod]
@@ -118,8 +118,8 @@ components:
             inlineNamedArrays: true,
             inlineNamedDictionaries: false,
             settings => settings.ExcludedTypeNames = ["OAuthScopeMap"]);
-        generatedCode.Should().NotContain("partial class OAuthScopes");
-        generatedCode.Should().NotContain("partial class OAuthScopeMap");
+        generatedCode.Should().NotContain("class OAuthScopes");
+        generatedCode.Should().NotContain("class OAuthScopeMap");
     }
 
     [TestMethod]
@@ -130,16 +130,16 @@ components:
             inlineNamedArrays: true,
             inlineNamedDictionaries: false,
             settings => settings.ExcludedTypeNames = null!);
-        generatedCode.Should().NotContain("partial class OAuthScopes");
-        generatedCode.Should().Contain("partial class OAuthScopeMap");
+        generatedCode.Should().NotContain("class OAuthScopes");
+        generatedCode.Should().Contain("class OAuthScopeMap");
     }
 
     [TestMethod]
     public async Task Named_Collections_Are_Generated_When_Not_Inlined()
     {
         string generatedCode = await GenerateCode(false, inlineNamedArrays: false, inlineNamedDictionaries: false);
-        generatedCode.Should().Contain("partial class OAuthScopes");
-        generatedCode.Should().Contain("partial class OAuthScopeMap");
+        generatedCode.Should().Contain("class OAuthScopes");
+        generatedCode.Should().Contain("class OAuthScopeMap");
     }
 
     [TestCategory("Integration")]

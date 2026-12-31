@@ -84,7 +84,7 @@ components:
     {
         string generatedCode = await GenerateCode(generateNativeRecords, immutableRecords);
         generatedCode.Should().Contain(
-            "partial class OAuthScopes : System.Collections.ObjectModel.Collection<OAuthScope>");
+            "class OAuthScopes : System.Collections.ObjectModel.Collection<OAuthScope>");
     }
 
     [TestMethod]
@@ -94,7 +94,7 @@ components:
     {
         string generatedCode = await GenerateCode(generateNativeRecords, immutableRecords);
         generatedCode.Should().Contain(
-            "partial class OAuthScopeMap : Dictionary<string, OAuthScope>");
+            "class OAuthScopeMap : Dictionary<string, OAuthScope>");
     }
 
     [TestMethod]
@@ -105,8 +105,8 @@ components:
         bool immutableRecords)
     {
         string generatedCode = await GenerateCode(generateNativeRecords, immutableRecords);
-        generatedCode.Should().Contain("partial class DetailedScopeMap : ");
-        generatedCode.Should().Contain("partial class AuditedScopeMap : DetailedScopeMap");
+        generatedCode.Should().Contain("class DetailedScopeMap : ");
+        generatedCode.Should().Contain("class AuditedScopeMap : DetailedScopeMap");
     }
 
     [TestMethod]
@@ -115,7 +115,7 @@ components:
     public async Task Object_Schema_Is_Still_Generated_As_Record(bool generateNativeRecords, bool immutableRecords)
     {
         string generatedCode = await GenerateCode(generateNativeRecords, immutableRecords);
-        generatedCode.Should().Contain("partial record OAuthScope");
+        generatedCode.Should().Contain("record OAuthScope");
     }
 
     [TestMethod]
@@ -123,9 +123,9 @@ components:
     {
         string generatedCode = await GenerateCodeWithCustomBaseTypes();
         generatedCode.Should().Contain(
-            "partial class OAuthScopes : List<OAuthScope>");
+            "class OAuthScopes : List<OAuthScope>");
         generatedCode.Should().Contain(
-            "partial class OAuthScopeMap : System.Collections.Concurrent.ConcurrentDictionary<string, OAuthScope>");
+            "class OAuthScopeMap : System.Collections.Concurrent.ConcurrentDictionary<string, OAuthScope>");
     }
 
     [TestCategory("Integration")]

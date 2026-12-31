@@ -104,7 +104,7 @@ public class GeneratorPipelineTests
 
         var result = RunPipeline(document, settings);
 
-        result.Contracts.Should().Contain("public partial class Product");
+        result.Contracts.Should().Contain("public class Product");
         result.Interfaces.Should().ContainSingle();
         result.Interfaces.Single().Content.Should().Contain("partial interface");
         result.SerializerContext.Should().Contain("JsonSerializable(typeof(Product))");

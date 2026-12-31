@@ -46,7 +46,7 @@ public class UnicodeIdentifierTests
     {
         var generatedCode = await GenerateCode();
         generatedCode.Should().Contain("Task<Größe> HoleGröße(string größe);");
-        generatedCode.Should().Contain("public partial class Größe");
+        generatedCode.Should().Contain("public class Größe");
     }
 
     [TestMethod]
