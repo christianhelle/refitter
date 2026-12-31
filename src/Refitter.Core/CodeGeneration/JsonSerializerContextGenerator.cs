@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -28,10 +30,16 @@ internal static class JsonSerializerContextGenerator
             return string.Empty;
 
         var contextName = ClientNaming.Create(namingConfiguration.Naming, documentTitle).SerializerContextTypeName;
+        var contextImplementationName = GetContextImplementationTypeName(contextName, contracts);
         var sb = new StringBuilder();
 
         sb.AppendLine($"namespace {contextNamespace}");
         sb.AppendLine("{");
+        sb.AppendLine($"    internal static class {contextName}");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        public static {contextImplementationName} Default => {contextImplementationName}.Default;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
 
         // Deprecated contracts are marked [Obsolete], and referencing them here would raise CS0612/CS0618
         sb.AppendLine("#pragma warning disable 612, 618");
@@ -46,7 +54,7 @@ internal static class JsonSerializerContextGenerator
         }
 
         sb.AppendLine(
-            $"    internal partial class {contextName} : global::System.Text.Json.Serialization.JsonSerializerContext");
+            $"    internal partial class {contextImplementationName} : global::System.Text.Json.Serialization.JsonSerializerContext");
         sb.AppendLine("    {");
         sb.AppendLine("    }");
         sb.AppendLine("#pragma warning restore 612, 618");
@@ -54,6 +62,19 @@ internal static class JsonSerializerContextGenerator
 
         return sb.ToString()
             .TrimEnd('\r', '\n');
+    }
+
+    private static string GetContextImplementationTypeName(string contextName, string contracts)
+    {
+        using var sha256 = SHA256.Create();
+        var hash = sha256.ComputeHash(Encoding.UTF8.GetBytes($"{contextName}\n{contracts}"));
+        var suffix = new StringBuilder(16);
+        for (var i = 0; i < 8; i++)
+        {
+            suffix.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture));
+        }
+
+        return $"RefitterGeneratedJsonSerializerContext_{suffix}";
     }
 
     /// <summary>
