@@ -66,16 +66,48 @@ internal class CustomTemplateFactory(
         RegexOptions.Compiled,
         TimeSpan.FromSeconds(1));
 
+    // Restrict outbound serialization to the base type and its mapped subtypes. Serializing an unknown
+    // consumer subtype would emit fields that no schema declared (GHSA-g95q-7jfc-x6x6, GHSA-jf7q-hqrr-8xhp).
+    private static readonly Regex UnmappedSubtypeWrite = new(
+        @"(?<indent>[ \t]*)if \(value != null\)\s*\{\s*(?<memberIndent>[ \t]*)writer\.WriteStartObject\(\);",
+        RegexOptions.Compiled,
+        TimeSpan.FromSeconds(1));
+
     private static string HardenJsonInheritanceConverter(string templateText) =>
-        ArbitraryDiscriminatorTypeLookup.Replace(
-                templateText,
-                string.Empty)
-            .Replace(
-                "if (attribute.Key == discriminatorValue)",
-                "if (attribute.Key == discriminatorValue && baseType.IsAssignableFrom(attribute.Type))")
-            .Replace(
-                "if (attribute.Key == discriminator)",
-                "if (attribute.Key == discriminator && objectType.IsAssignableFrom(attribute.Type))");
+        RejectUnmappedSubtypes(
+            ArbitraryDiscriminatorTypeLookup.Replace(
+                    templateText,
+                    string.Empty)
+                .Replace(
+                    "if (attribute.Key == discriminatorValue)",
+                    "if (attribute.Key == discriminatorValue && baseType.IsAssignableFrom(attribute.Type))")
+                .Replace(
+                    "if (attribute.Key == discriminator)",
+                    "if (attribute.Key == discriminator && objectType.IsAssignableFrom(attribute.Type))"));
+
+    private static string RejectUnmappedSubtypes(string templateText)
+    {
+        var newLine = templateText.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        return UnmappedSubtypeWrite.Replace(
+            templateText,
+            match =>
+            {
+                var indent = match.Groups["indent"].Value;
+                var memberIndent = match.Groups["memberIndent"].Value;
+                var guardIndent = memberIndent + "    ";
+                return string.Join(
+                    newLine,
+                    indent + "if (value != null)",
+                    indent + "{",
+                    memberIndent + "var valueType = value.GetType();",
+                    memberIndent + "if (valueType != typeof(TBase) && GetSubtypeDiscriminator(valueType) == null)",
+                    memberIndent + "{",
+                    guardIndent + "throw new System.Text.Json.JsonException(\"The runtime type '\" + valueType.FullName + \"' is not a mapped discriminator subtype of '\" + typeof(TBase).FullName + \"'.\");",
+                    memberIndent + "}",
+                    string.Empty,
+                    memberIndent + "writer.WriteStartObject();");
+            });
+    }
 
     // C# escape sequences for the characters that end a regular string literal or the line it is on.
     // The backslash goes first, so the backslashes added by the others are not escaped again.
