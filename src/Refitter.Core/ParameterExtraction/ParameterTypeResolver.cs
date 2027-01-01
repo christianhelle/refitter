@@ -8,8 +8,11 @@ namespace Refitter.Core;
 /// </summary>
 internal static class ParameterTypeResolver
 {
-    public static string FindSupportedType(string typeName)
+    public static string FindSupportedType(string typeName, bool isFile = false)
     {
+        if (!isFile)
+            return typeName;
+
         if (typeName is "FileResponse" or "FileParameter")
             return "StreamPart";
 
@@ -37,7 +40,8 @@ internal static class ParameterTypeResolver
     {
         var type = TrimImportedNamespaces(
                 FindSupportedType(
-                    parameterModel.Type));
+                    parameterModel.Type,
+                    parameterModel.IsFile));
 
         if (settings.OptionalParameters &&
             !type.EndsWith('?') &&
