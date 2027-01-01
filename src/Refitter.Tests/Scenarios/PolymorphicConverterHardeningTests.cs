@@ -55,6 +55,16 @@ public class PolymorphicConverterHardeningTests
         generatedCode.Should().Contain("[JsonInheritanceAttribute(\"cat\", typeof(Cat))]");
     }
 
+    [TestMethod]
+    public async Task Generated_Converter_Rejects_Unmapped_Runtime_Subtypes()
+    {
+        string generatedCode = await GenerateCode();
+
+        generatedCode.Should().Contain("var valueType = value.GetType();");
+        generatedCode.Should().Contain("valueType != typeof(TBase) && GetSubtypeDiscriminator(valueType) == null");
+        generatedCode.Should().Contain("throw new System.Text.Json.JsonException(");
+    }
+
     [TestCategory("Integration")]
     [TestMethod]
     public async Task Generated_Polymorphic_Converter_Compiles()
