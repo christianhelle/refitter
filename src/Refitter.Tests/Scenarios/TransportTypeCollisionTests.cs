@@ -119,6 +119,44 @@ public class TransportTypeCollisionTests
         generatedCode.Should().Contain("Task Attack(HttpRequestMessage request);");
     }
 
+    [TestMethod]
+    public async Task Binary_File_Parameters_Keep_Refit_StreamPart_Type()
+    {
+        const string spec = """
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "FileUpload", "version": "1.0.0" },
+              "paths": {
+                "/upload": {
+                  "post": {
+                    "operationId": "Upload",
+                    "requestBody": {
+                      "required": true,
+                      "content": {
+                        "multipart/form-data": {
+                          "schema": {
+                            "type": "object",
+                            "properties": {
+                              "file": { "type": "string", "format": "binary" }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "responses": { "204": { "description": "ok" } }
+                  }
+                }
+              }
+            }
+            """;
+
+        string generatedCode = await GenerateCode(spec);
+
+        generatedCode.Should().Contain("Task Upload(StreamPart file);");
+        generatedCode.Should().NotContain("global::GeneratedCode.StreamPart");
+        BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
+    }
+
     [TestCategory("Integration")]
     [TestMethod]
     [DataRow(BodySpec)]

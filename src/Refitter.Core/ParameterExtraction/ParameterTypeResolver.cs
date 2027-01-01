@@ -13,7 +13,6 @@ internal static class ParameterTypeResolver
         "HttpRequestMessage",
         "HttpResponseMessage",
         "Stream",
-        "StreamPart",
         "Task",
         "CancellationToken",
         "IApiResponse",
