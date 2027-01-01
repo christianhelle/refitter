@@ -8,7 +8,9 @@ namespace Refitter.Core;
 /// Owns all parameter rules: route, query, body, header, and form extraction, optional-parameter
 /// reordering, and any trailing request-options or cancellation-token argument.
 /// </summary>
-internal sealed class ParameterListBuilder(RefitGeneratorSettings settings)
+internal sealed class ParameterListBuilder(
+    RefitGeneratorSettings settings,
+    Func<NJsonSchema.JsonSchema, string?>? resolveSchemaTypeName = null)
 {
     public ParameterList Build(
         CSharpOperationModel operationModel,
@@ -32,7 +34,8 @@ internal sealed class ParameterListBuilder(RefitGeneratorSettings settings)
             operationModel,
             operation,
             settings,
-            formObjectParameterType ?? ParameterNaming.GetFormObjectParameterType(dynamicQuerystringParameterType));
+            formObjectParameterType ?? ParameterNaming.GetFormObjectParameterType(dynamicQuerystringParameterType),
+            resolveSchemaTypeName);
         extracted.AddRange(formParameters);
 
         var parameters = OptionalParameterReorderer.Reorder(

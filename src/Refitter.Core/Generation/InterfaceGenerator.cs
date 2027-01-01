@@ -29,7 +29,9 @@ internal class InterfaceGenerator
         this.docGenerator = docGenerator;
         returnTypeGenerator = new ReturnTypeGenerator(settings, generator);
         methodAttributeGenerator = new MethodAttributeGenerator(settings, document);
-        parameterListBuilder = new ParameterListBuilder(settings);
+        parameterListBuilder = new ParameterListBuilder(
+            settings,
+            schema => generator.GetTypeName(schema));
         generator.BaseSettings.OperationNameGenerator = new OperationNameGenerator(document, settings, settings);
     }
 
