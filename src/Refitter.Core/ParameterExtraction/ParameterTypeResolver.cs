@@ -27,13 +27,17 @@ internal static class ParameterTypeResolver
             !TransportTypeNames.Contains(typeName))
             return typeName;
 
-        // Consumer-owned contracts can be imported through additionalNamespaces instead of being
-        // generated in the interface namespace, so resolve their namespace before qualifying.
+        // Consumer-owned contracts can be imported through a dedicated additional namespace instead of
+        // being generated in the interface namespace. Prefer an explicit contracts namespace, then a single
+        // non-framework import, then the interface namespace, so local models keep resolving.
         var contractsNamespace = settings.ContractsNamespace;
         if (string.IsNullOrWhiteSpace(contractsNamespace))
         {
-            contractsNamespace = settings.AdditionalNamespaces
-                .FirstOrDefault(ns => !string.IsNullOrWhiteSpace(ns));
+            var additionalNamespaces = settings.AdditionalNamespaces
+                .Where(ns => !string.IsNullOrWhiteSpace(ns))
+                .ToArray();
+            if (additionalNamespaces.Length == 1 && !IsFrameworkNamespace(additionalNamespaces[0]))
+                contractsNamespace = additionalNamespaces[0];
         }
 
         contractsNamespace ??= settings.Namespace;
@@ -41,6 +45,20 @@ internal static class ParameterTypeResolver
             ? typeName
             : $"global::{contractsNamespace}.{typeName}";
     }
+
+    private static bool IsFrameworkNamespace(string ns) =>
+        ns.Equals("System", StringComparison.Ordinal) ||
+        ns.StartsWith("System.", StringComparison.Ordinal) ||
+        ns.Equals("Microsoft", StringComparison.Ordinal) ||
+        ns.StartsWith("Microsoft.", StringComparison.Ordinal) ||
+        ns.Equals("Refit", StringComparison.Ordinal) ||
+        ns.StartsWith("Refit.", StringComparison.Ordinal) ||
+        ns.Equals("Newtonsoft", StringComparison.Ordinal) ||
+        ns.StartsWith("Newtonsoft.", StringComparison.Ordinal) ||
+        ns.Equals("NJsonSchema", StringComparison.Ordinal) ||
+        ns.StartsWith("NJsonSchema.", StringComparison.Ordinal) ||
+        ns.Equals("NSwag", StringComparison.Ordinal) ||
+        ns.StartsWith("NSwag.", StringComparison.Ordinal);
 
     public static string FindSupportedType(string typeName, bool isFile = false)
     {

@@ -148,6 +148,24 @@ public class TransportTypeCollisionTests
     }
 
     [TestMethod]
+    public async Task Local_Contract_Stays_In_Its_Namespace_With_Unrelated_Additional_Import()
+    {
+        string swaggerFile = await SwaggerFileHelper.CreateSwaggerJsonFile(BodySpec);
+        var generator = await RefitGenerator.CreateAsync(new RefitGeneratorSettings
+        {
+            OpenApiPath = swaggerFile,
+            GenerateContracts = false,
+            AdditionalNamespaces = ["System.Text.Json"],
+        });
+
+        string generatedCode = generator.Generate();
+
+        generatedCode.Should().Contain("[Body] global::GeneratedCode.HttpRequestMessage body");
+        generatedCode.Should().NotContain("global::System.Text.Json.HttpRequestMessage");
+        BuildHelper.BuildCSharp(generatedCode, ConsumerModel).Should().BeTrue();
+    }
+
+    [TestMethod]
     public async Task Binary_File_Parameters_Keep_Refit_StreamPart_Type()
     {
         const string spec = """
