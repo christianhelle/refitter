@@ -273,13 +273,73 @@ public class OperationIdCollisionRebindTests
     }
 
     [TestMethod]
-    public async Task Fallback_Overload_Keeps_Shared_Name_When_Suffix_Is_Reserved()
+    public async Task Fallback_Overload_Gets_A_Unique_Name_When_Suffix_Is_Reserved()
     {
         var generatedCode = await GenerateCode(FallbackOverloadCollisionSpec);
 
         generatedCode.Should().MatchRegex(@"\[Get\(""/a/items""\)\]\s+Task ItemsGet\(\);");
-        generatedCode.Should().MatchRegex(@"\[Get\(""/a/items/\{id\}""\)\]\s+Task ItemsGet\(string id\);");
+        generatedCode.Should().MatchRegex(@"\[Get\(""/a/items/\{id\}""\)\]\s+Task ItemsGet3\(string id\);");
         generatedCode.Should().MatchRegex(@"\[Get\(""/safe""\)\]\s+Task ItemsGet2\(\);");
+    }
+
+    [TestMethod]
+    public async Task Colliding_OperationId_Does_Not_Take_A_Path_Derived_No_OperationId_Name()
+    {
+        const string spec = """
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "SharedFallbackApi", "version": "1.0.0" },
+              "paths": {
+                "/trusted/items/{id}": {
+                  "get": {
+                    "parameters": [
+                      {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": { "type": "integer", "format": "int64" }
+                      }
+                    ],
+                    "responses": { "204": { "description": "No content" } }
+                  }
+                },
+                "/a/items/{id}": {
+                  "get": {
+                    "operationId": "GetUser",
+                    "parameters": [
+                      {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": { "type": "integer", "format": "int32" }
+                      }
+                    ],
+                    "responses": { "204": { "description": "No content" } }
+                  }
+                },
+                "/b/items/{id}": {
+                  "get": {
+                    "operationId": "GetUser",
+                    "parameters": [
+                      {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": { "type": "integer", "format": "int64" }
+                      }
+                    ],
+                    "responses": { "204": { "description": "No content" } }
+                  }
+                }
+              }
+            }
+            """;
+
+        var generatedCode = await GenerateCode(spec);
+
+        generatedCode.Should().MatchRegex(@"\[Get\(""/trusted/items/\{id\}""\)\]\s+Task ItemsGet\(long id\);");
+        generatedCode.Should().MatchRegex(@"\[Get\(""/a/items/\{id\}""\)\]\s+Task ItemsGet2\(int id\);");
+        generatedCode.Should().MatchRegex(@"\[Get\(""/b/items/\{id\}""\)\]\s+Task ItemsGet3\(long id\);");
     }
 
     [TestMethod]
