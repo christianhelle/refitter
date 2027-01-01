@@ -15,6 +15,7 @@ internal static class RouteParameterExtractor
             .OrderBy(p => GetUrlPosition(path, p.Name))
             .Select(p =>
             {
+                EnsureSupportedPathSchema(path, p);
                 var variableName = ParameterNaming.GetVariableName(p);
                 return new MethodParameter(p.Type, variableName)
                 {
@@ -23,6 +24,27 @@ internal static class RouteParameterExtractor
                 };
             })
             .ToList();
+    }
+
+    private static void EnsureSupportedPathSchema(string path, CSharpParameterModel parameter)
+    {
+        var schemaType = parameter.Schema?.ActualSchema.Type;
+        if (schemaType is null)
+        {
+            if (!string.Equals(parameter.Type, "object", StringComparison.OrdinalIgnoreCase))
+                return;
+        }
+        else
+        {
+            var nonNullType = schemaType.Value & ~JsonObjectType.Null;
+            if (nonNullType != JsonObjectType.None && !nonNullType.HasFlag(JsonObjectType.Object))
+                return;
+        }
+
+        throw new InvalidOperationException(
+            $"OpenAPI path '{path}' path parameter '{parameter.Name}' uses an object schema, which cannot be " +
+            "formatted into the request URI without exposing undeclared properties. Use a scalar schema or a " +
+            "schema with a scalar wire representation.");
     }
 
     /// <summary>
