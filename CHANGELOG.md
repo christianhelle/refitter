@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Reject object path parameters ([#1524](https://github.com/christianhelle/refitter/pull/1524)) ([@christianhelle](https://github.com/christianhelle/))
 - Prevent operation ID collisions from rebinding generated method names ([#1515](https://github.com/christianhelle/refitter/pull/1515)) ([@christianhelle](https://github.com/christianhelle/))
 - Return Stream instead of HttpResponseMessage for binary responses ([#1517](https://github.com/christianhelle/refitter/pull/1517)) ([@christianhelle](https://github.com/christianhelle/))
 - Update constrained body test for non-partial contracts ([#1518](https://github.com/christianhelle/refitter/pull/1518)) ([@christianhelle](https://github.com/christianhelle/))
