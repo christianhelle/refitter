@@ -32,7 +32,7 @@ jobs:
       - run: dotnet tool update -g docfx
       - run: docfx docs/docfx_project/docfx.json  
       - name: Deploy
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
           personal_token: ${{ secrets.PAT }}
           external_repository: refitter/refitter.github.io
