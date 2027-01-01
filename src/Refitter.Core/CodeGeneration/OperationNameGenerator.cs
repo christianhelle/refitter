@@ -145,14 +145,18 @@ internal class OperationNameGenerator : IOperationNameGenerator
 
         var fallbackNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var isByEndpoint = partitioning.MultipleInterfaces == MultipleInterfaces.ByEndpoint;
-        var assignedFallbackNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var operation in operations)
+        var assignedNamesByGroup = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var assignedByEndpointNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var fallbackOperations = operations
+            .Where(operation =>
+                string.IsNullOrWhiteSpace(operation.Name) ||
+                nameCounts[GetCollisionKey(operation.GroupKey, operation.Name)] > 1)
+            // Operations without an operationId keep their natural path-derived name. Colliding explicit
+            // operationIds choose from what remains so they cannot shadow an existing method overload.
+            .OrderBy(operation => !string.IsNullOrWhiteSpace(operation.Operation.OperationId))
+            .ToList();
+        foreach (var operation in fallbackOperations)
         {
-            var needsFallback = string.IsNullOrWhiteSpace(operation.Name) ||
-                                nameCounts[GetCollisionKey(operation.GroupKey, operation.Name)] > 1;
-            if (!needsFallback)
-                continue;
-
             var fallbackName = NormalizeOperationName(
                 collisionFallbackGenerator.GetOperationName(
                     document,
@@ -161,17 +165,25 @@ internal class OperationNameGenerator : IOperationNameGenerator
                     operation.Operation));
             var baseName = string.IsNullOrWhiteSpace(fallbackName) ? "Operation" : fallbackName;
             reservedNamesByGroup.TryGetValue(operation.GroupKey, out var reservedNames);
+            if (!assignedNamesByGroup.TryGetValue(operation.GroupKey, out var assignedNames))
+            {
+                assignedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                assignedNamesByGroup[operation.GroupKey] = assignedNames;
+            }
+
             var candidate = baseName;
             var suffix = 2;
             while ((reservedNames?.Contains(candidate) ?? false) ||
-                   (isByEndpoint && assignedFallbackNames.Contains(candidate)))
+                   assignedNames.Contains(candidate) ||
+                   (isByEndpoint && assignedByEndpointNames.Contains(candidate)))
             {
                 candidate = baseName + suffix;
                 suffix++;
             }
 
+            assignedNames.Add(candidate);
             if (isByEndpoint)
-                assignedFallbackNames.Add(candidate);
+                assignedByEndpointNames.Add(candidate);
 
             fallbackNames[operation.Key] = candidate;
         }

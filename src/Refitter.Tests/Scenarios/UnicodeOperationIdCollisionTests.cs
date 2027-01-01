@@ -80,6 +80,16 @@ public class UnicodeOperationIdCollisionTests
         generatedCode.Should().NotContain("\u200B");
         generatedCode.Should().NotContain("Task GetUser(long id);");
         generatedCode.Should().NotContain("Task GetUser(int id);");
+        generatedCode.Should().MatchRegex(@"\[Get\(""/user/\{id\}""\)\]\s+Task [A-Za-z0-9_]+\(long id\);");
+        generatedCode.Should().MatchRegex(@"\[Get\(""/capture/\{id\}""\)\]\s+Task [A-Za-z0-9_]+\(int id\);");
+
+        var longMethod = System.Text.RegularExpressions.Regex.Match(
+            generatedCode, @"\[Get\(""/user/\{id\}""\)\]\s+Task ([A-Za-z0-9_]+)\(long id\);").Groups[1].Value;
+        var intMethod = System.Text.RegularExpressions.Regex.Match(
+            generatedCode, @"\[Get\(""/capture/\{id\}""\)\]\s+Task ([A-Za-z0-9_]+)\(int id\);").Groups[1].Value;
+        longMethod.Should().NotBeNullOrEmpty();
+        intMethod.Should().NotBeNullOrEmpty();
+        longMethod.Should().NotBe(intMethod);
     }
 
     [TestMethod]
