@@ -155,6 +155,7 @@ public class RefitGenerator(
                 new Swagger2OptionalReferenceNullabilityNormalizer(),
                 new EnumStringConverterInjector(),
                 new ClassBaseRecordConverter(),
+                new ReflectionSerializedContractSealer(generator),
             ]);
 
         return pipeline.Run(document, settings, generator);
