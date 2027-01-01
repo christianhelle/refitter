@@ -8,6 +8,58 @@ namespace Refitter.Core;
 /// </summary>
 internal static class ParameterTypeResolver
 {
+    private static readonly HashSet<string> TransportTypeNames = new(StringComparer.Ordinal)
+    {
+        "HttpRequestMessage",
+        "HttpResponseMessage",
+        "Stream",
+        "Task",
+        "CancellationToken",
+        "IApiResponse",
+        "ApiException",
+        "IObservable",
+    };
+
+    public static string QualifyTransportTypeName(string typeName, RefitGeneratorSettings settings)
+    {
+        if (settings.GenerateContracts ||
+            string.IsNullOrEmpty(typeName) ||
+            !TransportTypeNames.Contains(typeName))
+            return typeName;
+
+        // Consumer-owned contracts can be imported through a dedicated additional namespace instead of
+        // being generated in the interface namespace. Prefer an explicit contracts namespace, then a single
+        // non-framework import, then the interface namespace, so local models keep resolving.
+        var contractsNamespace = settings.ContractsNamespace;
+        if (string.IsNullOrWhiteSpace(contractsNamespace))
+        {
+            var additionalNamespaces = settings.AdditionalNamespaces
+                .Where(ns => !string.IsNullOrWhiteSpace(ns))
+                .ToArray();
+            if (additionalNamespaces.Length == 1 && !IsFrameworkNamespace(additionalNamespaces[0]))
+                contractsNamespace = additionalNamespaces[0];
+        }
+
+        contractsNamespace ??= settings.Namespace;
+        return string.IsNullOrWhiteSpace(contractsNamespace)
+            ? typeName
+            : $"global::{contractsNamespace}.{typeName}";
+    }
+
+    private static bool IsFrameworkNamespace(string ns) =>
+        ns.Equals("System", StringComparison.Ordinal) ||
+        ns.StartsWith("System.", StringComparison.Ordinal) ||
+        ns.Equals("Microsoft", StringComparison.Ordinal) ||
+        ns.StartsWith("Microsoft.", StringComparison.Ordinal) ||
+        ns.Equals("Refit", StringComparison.Ordinal) ||
+        ns.StartsWith("Refit.", StringComparison.Ordinal) ||
+        ns.Equals("Newtonsoft", StringComparison.Ordinal) ||
+        ns.StartsWith("Newtonsoft.", StringComparison.Ordinal) ||
+        ns.Equals("NJsonSchema", StringComparison.Ordinal) ||
+        ns.StartsWith("NJsonSchema.", StringComparison.Ordinal) ||
+        ns.Equals("NSwag", StringComparison.Ordinal) ||
+        ns.StartsWith("NSwag.", StringComparison.Ordinal);
+
     public static string FindSupportedType(string typeName, bool isFile = false)
     {
         if (!isFile)
@@ -42,6 +94,8 @@ internal static class ParameterTypeResolver
                 FindSupportedType(
                     parameterModel.Type,
                     parameterModel.IsFile));
+
+        type = QualifyTransportTypeName(type, settings);
 
         if (settings.OptionalParameters &&
             !type.EndsWith('?') &&

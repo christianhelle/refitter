@@ -20,7 +20,7 @@ internal sealed class ParameterListBuilder(
     {
         var extracted = new List<MethodParameter>();
 
-        extracted.AddRange(RouteParameterExtractor.Extract(operationModel));
+        extracted.AddRange(RouteParameterExtractor.Extract(operationModel, settings));
 
         var (queryParameters, dynamicQuerystringCode) = QueryParameterExtractor.Extract(
             operationModel,
