@@ -85,6 +85,50 @@ public class UrlEncodedSubtypeLeakTests
         generatedCode.Should().NotContain("public sealed class Body");
     }
 
+    [TestMethod]
+    public async Task Multi_Content_With_Json_Wins_Remains_Unsealed()
+    {
+        const string spec = """
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "MultiProbe", "version": "1.0.0" },
+              "paths": {
+                "/submit": {
+                  "post": {
+                    "operationId": "Submit",
+                    "requestBody": {
+                      "required": true,
+                      "content": {
+                        "application/json": {
+                          "schema": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": { "value": { "type": "string" } }
+                          }
+                        },
+                        "application/x-www-form-urlencoded": {
+                          "schema": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": { "value": { "type": "string" } }
+                          }
+                        }
+                      }
+                    },
+                    "responses": { "204": { "description": "ok" } }
+                  }
+                }
+              }
+            }
+            """;
+
+        string generatedCode = await GenerateCode(spec);
+
+        generatedCode.Should().Contain("public class Body");
+        generatedCode.Should().NotContain("public sealed class Body");
+        generatedCode.Should().NotContain("BodySerializationMethod.UrlEncoded");
+    }
+
     [TestCategory("Integration")]
     [TestMethod]
     [DataRow(UrlEncodedSpec)]

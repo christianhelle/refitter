@@ -42,28 +42,35 @@ internal sealed class ReflectionSerializedContractSealer(CustomCSharpClientGener
                      .SelectMany(pathItem => pathItem.Values)
                      .Where(operation => operation != null))
         {
-            var contentMap = operation.RequestBody?.Content;
-            if (contentMap is null)
+            if (GetUrlEncodedSchema(operation) is not { } schema)
                 continue;
 
-            foreach (var content in contentMap)
-            {
-                if (!IsUrlEncoded(content.Key) || content.Value?.Schema is not { } schema)
-                    continue;
-
-                if (generator.GetTypeName(schema.ActualSchema) is { Length: > 0 } typeName)
-                    typeNames.Add(typeName);
-            }
+            if (generator.GetTypeName(schema.ActualSchema) is { Length: > 0 } typeName)
+                typeNames.Add(typeName);
         }
 
         return typeNames;
     }
 
+    private static NJsonSchema.JsonSchema? GetUrlEncodedSchema(OpenApiOperation operation)
+    {
+        var content = operation.RequestBody?.Content;
+        if (content is not { Count: > 0 })
+            return null;
+
+        // Match NSwag's selection: JSON wins when offered, otherwise the first media type is used.
+        var selected = content.Keys.FirstOrDefault(IsJson) ?? content.Keys.First();
+        return IsUrlEncoded(selected) ? content[selected]?.Schema : null;
+    }
+
+    private static bool IsJson(string contentType) =>
+        MediaType(contentType).Equals("application/json", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsUrlEncoded(string contentType) =>
-        contentType
-            .Split(';')[0]
-            .Trim()
-            .Equals("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase);
+        MediaType(contentType).Equals("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase);
+
+    private static string MediaType(string contentType) =>
+        contentType.Split(';')[0].Trim();
 
     private static string? GetBaseTypeName(TypeDeclarationSyntax declaration)
     {
