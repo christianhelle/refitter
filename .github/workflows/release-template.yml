@@ -22,9 +22,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Sets environment variables - branch-name
-        uses: nelonoel/branch-name@v1.0.1
+        uses: nelonoel/branch-name@1ea5c86cb559a8c4e623da7f188496208232e49f # v1.0.1
       - name: Sets environment variables - Nerdbank.GitVersioning
-        uses: dotnet/nbgv@master
+        uses: dotnet/nbgv@fe6f59f17101839596d256ee084c950111f4947e # master
         with:
           setAllVars: true
       - uses: actions/setup-dotnet@v6
