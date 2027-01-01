@@ -147,15 +147,23 @@ internal class OperationNameGenerator : IOperationNameGenerator
         var isByEndpoint = partitioning.MultipleInterfaces == MultipleInterfaces.ByEndpoint;
         var assignedNamesByGroup = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var assignedByEndpointNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var fallbackOperations = operations
-            .Where(operation =>
-                string.IsNullOrWhiteSpace(operation.Name) ||
-                nameCounts[GetCollisionKey(operation.GroupKey, operation.Name)] > 1)
-            // Operations without an operationId keep their natural path-derived name. Colliding explicit
-            // operationIds choose from what remains so they cannot shadow an existing method overload.
-            .OrderBy(operation => !string.IsNullOrWhiteSpace(operation.Operation.OperationId))
-            .ToList();
-        foreach (var operation in fallbackOperations)
+        var noIdOperations = operations.Where(operation => string.IsNullOrWhiteSpace(operation.Name));
+        var collidingExplicitOperations = operations.Where(
+            operation => !string.IsNullOrWhiteSpace(operation.Name) &&
+                         nameCounts[GetCollisionKey(operation.GroupKey, operation.Name)] > 1);
+
+        // Operations without an operationId keep their existing path-derived names and may share an
+        // overload as they always have. Colliding explicit operationIds must choose a name unused by any
+        // method in the group so they cannot add a better overload that steals an existing call.
+        foreach (var operation in noIdOperations)
+            AssignFallbackName(operation, avoidAssignedNames: false);
+
+        foreach (var operation in collidingExplicitOperations)
+            AssignFallbackName(operation, avoidAssignedNames: true);
+
+        void AssignFallbackName(
+            (string Key, string GroupKey, string Path, string HttpMethod, OpenApiOperation Operation, string Name) operation,
+            bool avoidAssignedNames)
         {
             var fallbackName = NormalizeOperationName(
                 collisionFallbackGenerator.GetOperationName(
@@ -174,7 +182,7 @@ internal class OperationNameGenerator : IOperationNameGenerator
             var candidate = baseName;
             var suffix = 2;
             while ((reservedNames?.Contains(candidate) ?? false) ||
-                   assignedNames.Contains(candidate) ||
+                   (avoidAssignedNames && assignedNames.Contains(candidate)) ||
                    (isByEndpoint && assignedByEndpointNames.Contains(candidate)))
             {
                 candidate = baseName + suffix;
