@@ -209,6 +209,13 @@ internal static class IdentifierUtils
         if (string.IsNullOrEmpty(value))
             return value;
 
+        // C# ignores formatting characters when comparing identifiers, so leaving one in a generated
+        // name lets two different spellings bind as the same method or type (GHSA-xr6c-m795-9j3j).
+        value = new string(
+            value.Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.Format).ToArray());
+        if (value.Length == 0)
+            return "_";
+
         // @ can be used and still make valid method names, but this should make most use cases safe.
         if (
             (value.First() < 'A' || value.First() > 'Z') &&
