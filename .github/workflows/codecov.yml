@@ -21,7 +21,7 @@ on:
 
 env:
   VERSION: 2.4.5.${{ github.run_number }}
-  CODECOV_TOKEN: cbd141f8-4d0d-4bc1-84a7-970f9f9b87ac
+  CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
 permissions:
   contents: read
