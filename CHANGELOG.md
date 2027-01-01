@@ -3,6 +3,9 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Reject unmapped runtime subtypes in polymorphic serializer ([#1523](https://github.com/christianhelle/refitter/pull/1523)) ([@christianhelle](https://github.com/christianhelle/))
+- Seal generated multipart form object types ([#1522](https://github.com/christianhelle/refitter/pull/1522)) ([@christianhelle](https://github.com/christianhelle/))
+- Handle nullable type flags in multipart scalar mapping ([#1520](https://github.com/christianhelle/refitter/pull/1520)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject object path parameters ([#1524](https://github.com/christianhelle/refitter/pull/1524)) ([@christianhelle](https://github.com/christianhelle/))
 - Prevent operation ID collisions from rebinding generated method names ([#1515](https://github.com/christianhelle/refitter/pull/1515)) ([@christianhelle](https://github.com/christianhelle/))
 - Return Stream instead of HttpResponseMessage for binary responses ([#1517](https://github.com/christianhelle/refitter/pull/1517)) ([@christianhelle](https://github.com/christianhelle/))
