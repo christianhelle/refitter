@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Seal deepObject query contract types ([#1534](https://github.com/christianhelle/refitter/pull/1534)) ([@christianhelle](https://github.com/christianhelle/))
 - Enforce unevaluatedItems false on request arrays ([#1531](https://github.com/christianhelle/refitter/pull/1531)) ([@christianhelle](https://github.com/christianhelle/))
 - Preserve false boolean items constraint ([#1529](https://github.com/christianhelle/refitter/pull/1529)) ([@christianhelle](https://github.com/christianhelle/))
 - Handle boolean item schemas before normalization ([#1530](https://github.com/christianhelle/refitter/pull/1530)) ([@christianhelle](https://github.com/christianhelle/))
