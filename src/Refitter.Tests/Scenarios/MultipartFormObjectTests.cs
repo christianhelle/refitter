@@ -154,7 +154,7 @@ public class MultipartFormObjectTests
     public async Task Generates_FormObject_Type_With_Aliased_Properties()
     {
         var generatedCode = await GenerateCode();
-        generatedCode.Should().Contain("public class SendMessageFormData");
+        generatedCode.Should().Contain("public sealed class SendMessageFormData");
         generatedCode.Should().Contain("[AliasAs(\"messageType\")]");
         generatedCode.Should().Contain("public MessageType? MessageType { get; set; }");
     }
@@ -196,7 +196,7 @@ public class MultipartFormObjectTests
     {
         // Refit only reads the public properties of a [FormObject]
         var generatedCode = await GenerateCode(configure: settings => settings.TypeAccessibility = TypeAccessibility.Internal);
-        generatedCode.Should().Contain("internal class SendMessageFormData");
+        generatedCode.Should().Contain("internal sealed class SendMessageFormData");
         generatedCode.Should().Contain("public MessageType? MessageType { get; set; }");
     }
 
@@ -224,7 +224,7 @@ public class MultipartFormObjectTests
     {
         var generatedCode = await GenerateCode(ContractNameClashSpec);
         generatedCode.Should().Contain("Task<UploadFormData> Upload([FormObject] UploadFormData2 formData, StreamPart file);");
-        generatedCode.Should().Contain("public class UploadFormData2");
+        generatedCode.Should().Contain("public sealed class UploadFormData2");
     }
 
     [TestMethod]
@@ -240,7 +240,7 @@ public class MultipartFormObjectTests
     public async Task Generates_Record_With_Init_Setters_For_Immutable_Records()
     {
         var generatedCode = await GenerateCode(configure: settings => settings.ImmutableRecords = true);
-        generatedCode.Should().Contain("public record SendMessageFormData");
+        generatedCode.Should().Contain("public sealed record SendMessageFormData");
         generatedCode.Should().Contain("public MessageType? MessageType { get; init; }");
     }
 
@@ -258,7 +258,7 @@ public class MultipartFormObjectTests
     {
         var generatedCode = await GenerateCode(
             configure: settings => settings.CodeGeneratorSettings = new CodeGeneratorSettings { GenerateNativeRecords = true });
-        generatedCode.Should().Contain("public record SendMessageFormData");
+        generatedCode.Should().Contain("public sealed record SendMessageFormData");
     }
 
     [TestMethod]
@@ -267,6 +267,16 @@ public class MultipartFormObjectTests
         var generatedCode = await GenerateCode(SwaggerSpec);
         generatedCode.Should().Contain("Task UploadImage(long petId, [FormObject] UploadImageFormData formData, StreamPart image);");
         generatedCode.Should().Contain("public UploadImageFormData(string caption)");
+    }
+
+    [TestMethod]
+    public async Task Seals_FormObject_Types_For_OpenApi_And_Swagger2()
+    {
+        var openApiCode = await GenerateCode();
+        var swaggerCode = await GenerateCode(SwaggerSpec);
+
+        openApiCode.Should().Contain("public sealed class SendMessageFormData");
+        swaggerCode.Should().Contain("public sealed class UploadImageFormData");
     }
 
     [TestMethod]
@@ -297,7 +307,7 @@ public class MultipartFormObjectTests
     {
         var generatedCode = await GenerateCode(multipleInterfaces: MultipleInterfaces.ByEndpoint);
         generatedCode.Should().Contain("Task Execute([FormObject] SendMessageFormData formData, IEnumerable<StreamPart> attachments);");
-        generatedCode.Should().Contain("public class SendMessageFormData");
+        generatedCode.Should().Contain("public sealed class SendMessageFormData");
     }
 
     [TestMethod]
@@ -328,7 +338,7 @@ public class MultipartFormObjectTests
         });
 
         var generatedFiles = sut.GenerateMultipleFiles().Files;
-        generatedFiles.Should().Contain(f => f.Filename == "MultipartFormObjectSendMessageFormData.cs" && f.Content.Contains("public class MultipartFormObjectSendMessageFormData"));
+        generatedFiles.Should().Contain(f => f.Filename == "MultipartFormObjectSendMessageFormData.cs" && f.Content.Contains("public sealed class MultipartFormObjectSendMessageFormData"));
     }
 
     [TestMethod]
