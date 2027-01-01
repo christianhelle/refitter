@@ -17,9 +17,11 @@ internal static class FormObjectParameterBuilder
         var modifier = settings.TypeAccessibility.ToString().ToLowerInvariant();
         var isRecord = settings.ImmutableRecords ||
                        settings.CodeGeneratorSettings?.GenerateNativeRecords is true;
+        // Refit serializes a [FormObject] from its runtime public properties, so a derived type
+        // could add undeclared multipart parts (GHSA-r772-6jfx-gv32).
         var classStyle = isRecord
-            ? "record"
-            : "class";
+            ? "sealed record"
+            : "sealed class";
         var setterStyle = isRecord
             ? "init"
             : "set";
