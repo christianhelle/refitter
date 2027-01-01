@@ -46,11 +46,14 @@ public class BooleanItemsSanitizerTests
     [TestMethod]
     [DataRow("""["array", "null"]""")]
     [DataRow("""["null", "array"]""")]
-    public void Drops_Boolean_Items_Of_A_Nullable_Array_Schema(string type)
+    public void Replaces_False_Items_Of_A_Nullable_Array_Schema_With_Closed_Object(string type)
     {
         var json = $$"""{ "type": {{type}}, "items": false }""";
 
-        JObject.Parse(OpenApiJsonNormalizer.NormalizeDocument(json)).ContainsKey("items").Should().BeFalse();
+        var items = JObject.Parse(OpenApiJsonNormalizer.NormalizeDocument(json))["items"]!;
+
+        items["type"]!.Value<string>().Should().Be("object");
+        items["additionalProperties"]!.Value<bool>().Should().BeFalse();
     }
 
     [TestMethod]
@@ -62,9 +65,20 @@ public class BooleanItemsSanitizerTests
     }
 
     [TestMethod]
-    public void Drops_Boolean_Items_Of_An_Array_Schema_Without_PrefixItems()
+    public void Replaces_False_Items_Of_An_Array_Schema_Without_PrefixItems_With_Closed_Object()
     {
         var json = """{ "type": "array", "items": false }""";
+
+        var items = JObject.Parse(OpenApiJsonNormalizer.NormalizeDocument(json))["items"]!;
+
+        items["type"]!.Value<string>().Should().Be("object");
+        items["additionalProperties"]!.Value<bool>().Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void Drops_True_Items_Of_An_Array_Schema_Without_PrefixItems()
+    {
+        var json = """{ "type": "array", "items": true }""";
 
         JObject.Parse(OpenApiJsonNormalizer.NormalizeDocument(json)).ContainsKey("items").Should().BeFalse();
     }
@@ -107,13 +121,14 @@ public class BooleanItemsSanitizerTests
     }
 
     [TestMethod]
-    public void Drops_Boolean_Items_Next_To_Literal_Value()
+    public void Preserves_False_Items_Constraint_Next_To_Literal_Value()
     {
         var json = """{ "type": "array", "items": false, "default": { "type": "array", "items": false } }""";
 
         var result = JObject.Parse(OpenApiJsonNormalizer.NormalizeDocument(json));
 
-        result.ContainsKey("items").Should().BeFalse();
+        result["items"]!["type"]!.Value<string>().Should().Be("object");
+        result["items"]!["additionalProperties"]!.Value<bool>().Should().BeFalse();
         result["default"]!["items"].Should().NotBeNull();
     }
 }
