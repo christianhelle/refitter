@@ -13,6 +13,21 @@ internal class CustomCSharpClientGenerator(OpenApiDocument document, CSharpClien
     internal string? GetTypeName(NJsonSchema.JsonSchema schema) =>
         Resolver.Types.TryGetValue(schema, out var typeName) ? typeName : null;
 
+    internal string? GetEmittedTypeName(NJsonSchema.JsonSchema schema)
+    {
+        var actualSchema = schema.ActualSchema;
+        if (actualSchema.IsDictionary && Settings.CSharpGeneratorSettings.InlineNamedDictionaries)
+            return null;
+
+        if (actualSchema.IsArray && Settings.CSharpGeneratorSettings.InlineNamedArrays)
+            return null;
+
+        if (actualSchema.IsTuple && Settings.CSharpGeneratorSettings.InlineNamedTuples)
+            return null;
+
+        return GetTypeName(actualSchema);
+    }
+
     internal IEnumerable<string> GeneratedTypeNames => Resolver.Types.Values;
 
     /// <summary>

@@ -10,9 +10,10 @@ internal static class FormParameterExtractor
         CSharpOperationModel operationModel,
         OpenApiOperation operation,
         RefitGeneratorSettings settings,
-        string formObjectParameterType)
+        string formObjectParameterType,
+        Func<JsonSchema, string?>? resolveSchemaTypeName = null)
     {
-        var formFields = GetFormFields(operationModel, operation, settings);
+        var formFields = GetFormFields(operationModel, operation, settings, resolveSchemaTypeName);
 
         // Refit flattens [FormObject] object properties into nested text parts, whereas a separate
         // object parameter is sent as the JSON part OpenAPI specifies, so only simple fields are wrapped
@@ -36,7 +37,8 @@ internal static class FormParameterExtractor
     private static List<FormField> GetFormFields(
         CSharpOperationModel operationModel,
         OpenApiOperation operation,
-        RefitGeneratorSettings settings)
+        RefitGeneratorSettings settings,
+        Func<JsonSchema, string?>? resolveSchemaTypeName)
     {
         var seenFormParameterNames = new HashSet<string>(StringComparer.Ordinal);
         var formFields = new List<FormField>();
@@ -82,7 +84,7 @@ internal static class FormParameterExtractor
                     formFields.Add(new FormField(
                         property.Key,
                         variableName,
-                        GetPropertyType(property.Value, settings),
+                        GetPropertyType(property.Value, settings, resolveSchemaTypeName),
                         property.Value.IsRequired,
                         property.Value.ActualSchema.Type.HasFlag(JsonObjectType.Array),
                         IsComplex(property.Value),
@@ -117,18 +119,36 @@ internal static class FormParameterExtractor
             yield return property;
     }
 
-    private static string GetPropertyType(JsonSchema propertySchema, RefitGeneratorSettings settings)
+    private static string GetPropertyType(
+        JsonSchema propertySchema,
+        RefitGeneratorSettings settings,
+        Func<JsonSchema, string?>? resolveSchemaTypeName)
     {
         if (IsBinary(propertySchema))
             return "StreamPart";
 
         // Arrays use IEnumerable<T>, like the multipart parameters NSwag creates
-        if (propertySchema.Type == JsonObjectType.Array)
+        if (propertySchema.Type.HasFlag(JsonObjectType.Array))
         {
             var itemType = propertySchema.Item is { } itemSchema
-                ? GetPropertyType(itemSchema, settings)
+                ? GetPropertyType(itemSchema, settings, resolveSchemaTypeName)
                 : "object";
             return $"IEnumerable<{itemType}>";
+        }
+
+        if ((propertySchema.HasReference ||
+             propertySchema.ActualSchema.Type == JsonObjectType.Object) &&
+            resolveSchemaTypeName?.Invoke(propertySchema.ActualSchema) is { Length: > 0 } resolvedTypeName)
+        {
+            if (resolvedTypeName.StartsWith("System.Collections.Generic.", StringComparison.OrdinalIgnoreCase))
+                resolvedTypeName = resolvedTypeName.Replace("System.Collections.Generic.", string.Empty);
+
+            if (settings.OptionalParameters &&
+                !resolvedTypeName.EndsWith('?') &&
+                propertySchema.IsNullable(SchemaType.OpenApi3))
+                resolvedTypeName += "?";
+
+            return resolvedTypeName;
         }
 
         return ParameterTypeResolver.GetCSharpType(propertySchema, settings);
