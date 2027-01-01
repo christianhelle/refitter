@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Promote constrained inline object schemas to named types ([#1519](https://github.com/christianhelle/refitter/pull/1519)) ([@christianhelle](https://github.com/christianhelle/))
 - Reject unmapped runtime subtypes in polymorphic serializer ([#1523](https://github.com/christianhelle/refitter/pull/1523)) ([@christianhelle](https://github.com/christianhelle/))
 - Seal generated multipart form object types ([#1522](https://github.com/christianhelle/refitter/pull/1522)) ([@christianhelle](https://github.com/christianhelle/))
 - Handle nullable type flags in multipart scalar mapping ([#1520](https://github.com/christianhelle/refitter/pull/1520)) ([@christianhelle](https://github.com/christianhelle/))
