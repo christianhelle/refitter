@@ -159,6 +159,30 @@ public class ParameterExtractorPrivateCoverageTests
     }
 
     [TestMethod]
+    public void GetCSharpType_Handles_Nullable_Type_Array_Flags()
+    {
+        var settings = new RefitGeneratorSettings();
+
+        var nullableInteger = ParameterTypeResolver.GetCSharpType(
+            new JsonSchema { Type = JsonObjectType.Integer | JsonObjectType.Null, Format = "int64" },
+            settings);
+        var nullableString = ParameterTypeResolver.GetCSharpType(
+            new JsonSchema { Type = JsonObjectType.String | JsonObjectType.Null },
+            settings);
+        var nullableArray = ParameterTypeResolver.GetCSharpType(
+            new JsonSchema
+            {
+                Type = JsonObjectType.Array | JsonObjectType.Null,
+                Item = new JsonSchema { Type = JsonObjectType.String },
+            },
+            settings);
+
+        nullableInteger.Should().Be("long");
+        nullableString.Should().Be("string");
+        nullableArray.Should().Be("string[]");
+    }
+
+    [TestMethod]
     public void GetIntegerTypeName_Uses_Explicit_Int_Formats()
     {
         var settings = new RefitGeneratorSettings();

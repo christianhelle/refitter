@@ -75,7 +75,10 @@ internal static class ParameterTypeResolver
 
     public static string GetCSharpType(JsonSchema propertySchema, RefitGeneratorSettings settings)
     {
-        var type = propertySchema.Type switch
+        // OpenAPI 3.1 represents a nullable scalar as a type array, which NJsonSchema parses as
+        // the scalar flag combined with Null. The null flag does not change the underlying C# type.
+        var schemaType = propertySchema.Type & ~JsonObjectType.Null;
+        var type = schemaType switch
         {
             JsonObjectType.String => "string",
             JsonObjectType.Integer => GetIntegerTypeName(propertySchema, settings),
