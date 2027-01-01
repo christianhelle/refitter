@@ -21,13 +21,14 @@ internal static class UnevaluatedPropertiesSanitizer
 
     public static bool IsCandidate(string json) => CandidateRegex.IsMatch(json);
 
-    public static bool Rewrite(JContainer document) => SanitizerJson.RewriteProperties(document, TryConvert);
+    public static bool Rewrite(JContainer document) => SchemaKeywordSanitizer.Rewrite(document, TryConvert);
 
     private static bool TryConvert(JProperty property)
     {
         if (property.Name != "unevaluatedProperties" ||
             property.Parent is not JObject schema ||
-            !IsFalse(property.Value) ||
+            !SchemaKeywordSanitizer.TryGetBoolean(property.Value, out var isTrue) ||
+            isTrue ||
             NamedMapEntries.IsEntry(property) ||
             NamedMapEntries.IsInsideLiteralValue(property) ||
             schema.ContainsKey("additionalProperties"))
@@ -37,12 +38,4 @@ internal static class UnevaluatedPropertiesSanitizer
         property.Remove();
         return true;
     }
-
-    private static bool IsFalse(object? value) =>
-        value is bool boolean
-            ? !boolean
-            : value is string text && text.Equals("false", StringComparison.OrdinalIgnoreCase) ||
-              value is JValue { Type: JTokenType.Boolean } booleanValue && !(bool)booleanValue.Value! ||
-              value is JValue { Type: JTokenType.String } stringValue &&
-              ((string)stringValue.Value!).Equals("false", StringComparison.OrdinalIgnoreCase);
 }
