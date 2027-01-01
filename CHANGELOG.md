@@ -3,6 +3,8 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Enforce unevaluatedItems false on request arrays ([#1531](https://github.com/christianhelle/refitter/pull/1531)) ([@christianhelle](https://github.com/christianhelle/))
+- Preserve false boolean items constraint ([#1529](https://github.com/christianhelle/refitter/pull/1529)) ([@christianhelle](https://github.com/christianhelle/))
 - Handle boolean item schemas before normalization ([#1530](https://github.com/christianhelle/refitter/pull/1530)) ([@christianhelle](https://github.com/christianhelle/))
 - Seal URL-encoded request contract types ([#1526](https://github.com/christianhelle/refitter/pull/1526)) ([@christianhelle](https://github.com/christianhelle/))
 - Pin third-party workflow actions to commit hashes ([#1533](https://github.com/christianhelle/refitter/pull/1533)) ([@christianhelle](https://github.com/christianhelle/))
