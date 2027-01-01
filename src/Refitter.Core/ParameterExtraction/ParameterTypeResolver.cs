@@ -8,6 +8,32 @@ namespace Refitter.Core;
 /// </summary>
 internal static class ParameterTypeResolver
 {
+    private static readonly HashSet<string> TransportTypeNames = new(StringComparer.Ordinal)
+    {
+        "HttpRequestMessage",
+        "HttpResponseMessage",
+        "Stream",
+        "StreamPart",
+        "Task",
+        "CancellationToken",
+        "IApiResponse",
+        "ApiException",
+        "IObservable",
+    };
+
+    public static string QualifyTransportTypeName(string typeName, RefitGeneratorSettings settings)
+    {
+        if (settings.GenerateContracts ||
+            string.IsNullOrEmpty(typeName) ||
+            !TransportTypeNames.Contains(typeName))
+            return typeName;
+
+        var contractsNamespace = settings.ContractsNamespace ?? settings.Namespace;
+        return string.IsNullOrWhiteSpace(contractsNamespace)
+            ? typeName
+            : $"global::{contractsNamespace}.{typeName}";
+    }
+
     public static string FindSupportedType(string typeName, bool isFile = false)
     {
         if (!isFile)
@@ -42,6 +68,8 @@ internal static class ParameterTypeResolver
                 FindSupportedType(
                     parameterModel.Type,
                     parameterModel.IsFile));
+
+        type = QualifyTransportTypeName(type, settings);
 
         if (settings.OptionalParameters &&
             !type.EndsWith('?') &&

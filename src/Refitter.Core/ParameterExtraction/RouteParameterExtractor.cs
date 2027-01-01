@@ -6,7 +6,9 @@ namespace Refitter.Core;
 
 internal static class RouteParameterExtractor
 {
-    public static IEnumerable<MethodParameter> Extract(CSharpOperationModel operationModel)
+    public static IEnumerable<MethodParameter> Extract(
+        CSharpOperationModel operationModel,
+        RefitGeneratorSettings settings)
     {
         var path = operationModel.Path;
 
@@ -17,7 +19,9 @@ internal static class RouteParameterExtractor
             {
                 EnsureSupportedPathSchema(path, p);
                 var variableName = ParameterNaming.GetVariableName(p);
-                return new MethodParameter(p.Type, variableName)
+                return new MethodParameter(
+                    ParameterTypeResolver.QualifyTransportTypeName(p.Type, settings),
+                    variableName)
                 {
                     Alias = ParameterAttributeFormatter.GetAlias(p.Name, variableName),
                     CanBeEmpty = p.IsNullable || CanFormatAsEmpty(p.Schema),
@@ -28,7 +32,8 @@ internal static class RouteParameterExtractor
 
     private static void EnsureSupportedPathSchema(string path, CSharpParameterModel parameter)
     {
-        var schemaType = parameter.Schema?.ActualSchema.Type;
+        var schema = parameter.Schema?.ActualSchema;
+        var schemaType = schema?.Type;
         if (schemaType is null)
         {
             if (!string.Equals(parameter.Type, "object", StringComparison.OrdinalIgnoreCase))
@@ -37,14 +42,21 @@ internal static class RouteParameterExtractor
         else
         {
             var nonNullType = schemaType.Value & ~JsonObjectType.Null;
-            if (nonNullType != JsonObjectType.None && !nonNullType.HasFlag(JsonObjectType.Object))
+            if (nonNullType == JsonObjectType.None)
+            {
+                if (schema!.Properties.Count != 0)
+                    return;
+            }
+            else if (!nonNullType.HasFlag(JsonObjectType.Object) || schema!.Properties.Count != 0)
+            {
                 return;
+            }
         }
 
         throw new InvalidOperationException(
-            $"OpenAPI path '{path}' path parameter '{parameter.Name}' uses an object schema, which cannot be " +
-            "formatted into the request URI without exposing undeclared properties. Use a scalar schema or a " +
-            "schema with a scalar wire representation.");
+            $"OpenAPI path '{path}' path parameter '{parameter.Name}' uses a bare object schema, which cannot be " +
+            "formatted into the request URI without exposing undeclared properties. Declare the properties or use a " +
+            "scalar schema.");
     }
 
     /// <summary>
