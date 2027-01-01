@@ -120,6 +120,34 @@ public class TransportTypeCollisionTests
     }
 
     [TestMethod]
+    public async Task Consumer_Contract_From_Additional_Namespace_Stays_Resolvable()
+    {
+        const string consumerModel = """
+            namespace Models
+            {
+                public class HttpRequestMessage
+                {
+                    public string Value { get; set; }
+                }
+            }
+            """;
+        string swaggerFile = await SwaggerFileHelper.CreateSwaggerJsonFile(BodySpec);
+        var generator = await RefitGenerator.CreateAsync(new RefitGeneratorSettings
+        {
+            OpenApiPath = swaggerFile,
+            GenerateContracts = false,
+            Namespace = "Client",
+            AdditionalNamespaces = ["Models"],
+        });
+
+        string generatedCode = generator.Generate();
+
+        generatedCode.Should().Contain("[Body] global::Models.HttpRequestMessage body");
+        generatedCode.Should().NotContain("global::Client.HttpRequestMessage");
+        BuildHelper.BuildCSharp(generatedCode, consumerModel).Should().BeTrue();
+    }
+
+    [TestMethod]
     public async Task Binary_File_Parameters_Keep_Refit_StreamPart_Type()
     {
         const string spec = """

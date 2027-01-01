@@ -27,7 +27,16 @@ internal static class ParameterTypeResolver
             !TransportTypeNames.Contains(typeName))
             return typeName;
 
-        var contractsNamespace = settings.ContractsNamespace ?? settings.Namespace;
+        // Consumer-owned contracts can be imported through additionalNamespaces instead of being
+        // generated in the interface namespace, so resolve their namespace before qualifying.
+        var contractsNamespace = settings.ContractsNamespace;
+        if (string.IsNullOrWhiteSpace(contractsNamespace))
+        {
+            contractsNamespace = settings.AdditionalNamespaces
+                .FirstOrDefault(ns => !string.IsNullOrWhiteSpace(ns));
+        }
+
+        contractsNamespace ??= settings.Namespace;
         return string.IsNullOrWhiteSpace(contractsNamespace)
             ? typeName
             : $"global::{contractsNamespace}.{typeName}";
