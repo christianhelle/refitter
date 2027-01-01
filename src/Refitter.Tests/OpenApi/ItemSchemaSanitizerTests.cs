@@ -131,6 +131,60 @@ public class ItemSchemaSanitizerTests
     }
 
     [TestMethod]
+    public void Converts_False_Boolean_ItemSchema_To_Closed_Array_Item()
+    {
+        const string json = """
+            {
+              "requestBody": {
+                "content": { "application/json-seq": { "itemSchema": false } }
+              }
+            }
+            """;
+
+        var result = JObject.Parse(OpenApiJsonNormalizer.NormalizeDocument(json));
+        var mediaType = result["requestBody"]!["content"]!["application/json-seq"]!;
+        mediaType["itemSchema"].Should().BeNull();
+        mediaType["schema"]!["type"]!.Value<string>().Should().Be("array");
+        mediaType["schema"]!["items"]!["type"]!.Value<string>().Should().Be("object");
+        mediaType["schema"]!["items"]!["additionalProperties"]!.Value<bool>().Should().BeFalse();
+    }
+
+    [TestMethod]
+    [DataRow("false")]
+    [DataRow("False")]
+    [DataRow("FALSE")]
+    public void Converts_False_Boolean_ItemSchema_From_Yaml_Conversion(string value)
+    {
+        var yaml = OpenApiDocumentReader.ConvertYamlToJson(
+            $"requestBody:\n  content:\n    application/json-seq:\n      itemSchema: {value}\n");
+
+        var result = JObject.Parse(OpenApiJsonNormalizer.NormalizeDocument(yaml));
+        var mediaType = result["requestBody"]!["content"]!["application/json-seq"]!;
+        mediaType["itemSchema"].Should().BeNull();
+        mediaType["schema"]!["type"]!.Value<string>().Should().Be("array");
+        mediaType["schema"]!["items"]!["additionalProperties"]!.Value<bool>().Should().BeFalse();
+    }
+
+    [TestMethod]
+    public void Converts_True_Boolean_ItemSchema_To_Unconstrained_Array_Item()
+    {
+        var json = """
+            {
+              "requestBody": {
+                "content": { "application/json-seq": { "itemSchema": true } }
+              }
+            }
+            """;
+
+        var result = JObject.Parse(OpenApiJsonNormalizer.NormalizeDocument(json));
+        var mediaType = result["requestBody"]!["content"]!["application/json-seq"]!;
+
+        mediaType["itemSchema"].Should().BeNull();
+        mediaType["schema"]!["type"]!.Value<string>().Should().Be("array");
+        mediaType["schema"]!["items"].Should().NotBeNull();
+    }
+
+    [TestMethod]
     public void Leaves_Content_Map_Inside_A_Named_Example_Value_Untouched()
     {
         var json = """

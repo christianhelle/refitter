@@ -51,7 +51,24 @@ internal static class ItemSchemaSanitizer
         if (mediaType.ContainsKey("schema"))
             return false;
 
-        // A boolean schema allows any item, so the stream stays untyped
+        if (property.Value is JValue boolean &&
+            TryGetBoolean(boolean.Value, out var isTrue))
+        {
+            property.Remove();
+            mediaType["schema"] = new JObject
+            {
+                ["type"] = "array",
+                ["items"] = isTrue
+                    ? new JObject()
+                    : new JObject
+                    {
+                        ["type"] = "object",
+                        ["additionalProperties"] = false,
+                    },
+            };
+            return true;
+        }
+
         if (property.Value is not JObject envelope)
             return false;
 
@@ -71,6 +88,30 @@ internal static class ItemSchemaSanitizer
         };
 
         return true;
+    }
+
+    private static bool TryGetBoolean(object? value, out bool result)
+    {
+        if (value is bool boolean)
+        {
+            result = boolean;
+            return true;
+        }
+
+        if (value is string text && text.Equals("true", StringComparison.OrdinalIgnoreCase))
+        {
+            result = true;
+            return true;
+        }
+
+        if (value is string falseText && falseText.Equals("false", StringComparison.OrdinalIgnoreCase))
+        {
+            result = false;
+            return true;
+        }
+
+        result = false;
+        return false;
     }
 
     // The event envelope can be a reference to a component, possibly through other references, so local
