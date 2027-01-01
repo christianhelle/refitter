@@ -4,11 +4,12 @@ using Newtonsoft.Json.Linq;
 namespace Refitter.Core;
 
 /// <summary>
-/// JSON Schema 2020-12, and so OpenAPI 3.1, allows <c>items</c> to be a boolean schema. <c>items: false</c>
-/// next to <c>prefixItems</c> is the usual way to write a tuple with no further elements. NJsonSchema reads
-/// <c>items</c> as a schema object or an array of them, so a boolean fails the whole document load. This drops a
-/// boolean <c>items</c> from an array schema in a JSON document before NSwag parses it, which leaves an array
-/// of unconstrained items, the same as <c>items: true</c>. The generated client types it as a list of objects.
+/// JSON Schema 2020-12, and so OpenAPI 3.1, allows <c>items</c> to be a boolean schema. NJsonSchema reads
+/// <c>items</c> as a schema object or an array of them, so a boolean fails the whole document load. A true
+/// schema leaves an array of unconstrained items, so it is dropped before parsing. A false schema forbids
+/// every item, so it is replaced by a closed empty object schema; NSwag then maps it to a generated DTO instead
+/// of widening the item type to <c>object</c> and serializing undeclared runtime properties. Next to
+/// <c>prefixItems</c> the boolean is still dropped because NSwag does not generate tuple item types.
 /// </summary>
 internal static class BooleanItemsSanitizer
 {
@@ -30,7 +31,7 @@ internal static class BooleanItemsSanitizer
         // YAML 1.2 spelling the document used ("true", "True", "TRUE"). None of them is a schema
         if (property.Name != "items" ||
             property.Value is not JValue value ||
-            !IsBoolean(value.Value) ||
+            !TryGetBoolean(value.Value, out var isTrue) ||
             property.Parent is not JObject schema)
             return false;
 
@@ -46,14 +47,45 @@ internal static class BooleanItemsSanitizer
         if (!schema.ContainsKey("prefixItems") && !IsArrayType(schema["type"]))
             return false;
 
+        if (!isTrue && !schema.ContainsKey("prefixItems"))
+        {
+            property.Value = ClosedEmptyObjectSchema;
+            return true;
+        }
+
         property.Remove();
         return true;
     }
 
-    private static bool IsBoolean(object? value) =>
-        value is bool ||
-        value is string text &&
-        (text.Equals("true", StringComparison.OrdinalIgnoreCase) || text.Equals("false", StringComparison.OrdinalIgnoreCase));
+    private static JObject ClosedEmptyObjectSchema => new()
+    {
+        ["type"] = "object",
+        ["additionalProperties"] = false,
+    };
+
+    private static bool TryGetBoolean(object? value, out bool result)
+    {
+        if (value is bool boolean)
+        {
+            result = boolean;
+            return true;
+        }
+
+        if (value is string text && text.Equals("true", StringComparison.OrdinalIgnoreCase))
+        {
+            result = true;
+            return true;
+        }
+
+        if (value is string falseText && falseText.Equals("false", StringComparison.OrdinalIgnoreCase))
+        {
+            result = false;
+            return true;
+        }
+
+        result = false;
+        return false;
+    }
 
     // OpenAPI 3.1 allows a list of types, so a nullable array is written as ["array", "null"]
     private static bool IsArrayType(JToken? type) => type switch
