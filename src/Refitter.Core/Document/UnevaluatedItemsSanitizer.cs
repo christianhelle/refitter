@@ -22,13 +22,15 @@ internal static class UnevaluatedItemsSanitizer
 
     public static bool IsCandidate(string json) => CandidateRegex.IsMatch(json);
 
-    public static bool Rewrite(JContainer document) => SanitizerJson.RewriteProperties(document, TryConvert);
+    public static bool Rewrite(JContainer document) =>
+        SchemaKeywordSanitizer.Rewrite(document, TryConvert);
 
     private static bool TryConvert(JProperty property)
     {
         if (property.Name != "unevaluatedItems" ||
             property.Parent is not JObject schema ||
-            !IsFalse(property.Value) ||
+            !SchemaKeywordSanitizer.TryGetBoolean(property.Value, out var isTrue) ||
+            isTrue ||
             NamedMapEntries.IsEntry(property) ||
             NamedMapEntries.IsInsideLiteralValue(property) ||
             schema.ContainsKey("items") ||
@@ -44,12 +46,6 @@ internal static class UnevaluatedItemsSanitizer
         };
         return true;
     }
-
-    private static bool IsFalse(JToken token) =>
-        token.Type == JTokenType.Boolean
-            ? !(bool)token!
-            : token.Type == JTokenType.String &&
-              ((string)token!).Equals("false", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsArrayType(JToken? type) => type switch
     {
