@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Handle boolean item schemas before normalization ([#1530](https://github.com/christianhelle/refitter/pull/1530)) ([@christianhelle](https://github.com/christianhelle/))
 - Seal URL-encoded request contract types ([#1526](https://github.com/christianhelle/refitter/pull/1526)) ([@christianhelle](https://github.com/christianhelle/))
 - Pin third-party workflow actions to commit hashes ([#1533](https://github.com/christianhelle/refitter/pull/1533)) ([@christianhelle](https://github.com/christianhelle/))
 - Read Codecov token from repository secrets ([#1532](https://github.com/christianhelle/refitter/pull/1532)) ([@christianhelle](https://github.com/christianhelle/))
