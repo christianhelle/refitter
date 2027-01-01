@@ -3,6 +3,7 @@
 ## [Unreleased Changes]
 
 ### Merged Pull Requests
+- Map file parameters from schema type instead of name ([#1527](https://github.com/christianhelle/refitter/pull/1527)) ([@christianhelle](https://github.com/christianhelle/))
 - Strip formatting characters from generated identifiers ([#1521](https://github.com/christianhelle/refitter/pull/1521)) ([@christianhelle](https://github.com/christianhelle/))
 - Enforce unevaluatedProperties false on generated DTOs ([#1525](https://github.com/christianhelle/refitter/pull/1525)) ([@christianhelle](https://github.com/christianhelle/))
 - Promote constrained inline object schemas to named types ([#1519](https://github.com/christianhelle/refitter/pull/1519)) ([@christianhelle](https://github.com/christianhelle/))
