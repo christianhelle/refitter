@@ -6,9 +6,9 @@ using NSwag;
 namespace Refitter.Core;
 
 /// <summary>
-/// Refit's URL-encoded body serializer enumerates the runtime object's public properties, so a consumer
-/// subtype of a generated request DTO can add undeclared form fields (GHSA-cq39-jjrc-r4h4). Sealing DTO
-/// types that Refit serializes by reflection keeps the declared schema boundary.
+/// Refit's URL-encoded body and deepObject query serializers enumerate the runtime object's public
+/// properties, so a consumer subtype of a generated DTO can add undeclared fields (GHSA-cq39-jjrc-r4h4,
+/// GHSA-hh49-wg4v-47vv). Sealing DTO types that Refit serializes by reflection keeps the declared schema boundary.
 /// </summary>
 internal sealed class ReflectionSerializedContractSealer(CustomCSharpClientGenerator generator)
     : IContractsPostProcessor
@@ -37,16 +37,21 @@ internal sealed class ReflectionSerializedContractSealer(CustomCSharpClientGener
     private HashSet<string> GetReflectionSerializedTypeNames(OpenApiDocument document)
     {
         var typeNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var operation in document.Paths.Values
-                     .Where(pathItem => pathItem != null)
-                     .SelectMany(pathItem => pathItem.Values)
-                     .Where(operation => operation != null))
+        foreach (var pathItem in document.Paths.Values.Where(pathItem => pathItem != null))
         {
-            if (GetUrlEncodedSchema(operation) is not { } schema)
-                continue;
+            var pathParameters = pathItem.Parameters ?? [];
+            foreach (var operation in pathItem.Values.Where(operation => operation != null))
+            {
+                if (GetUrlEncodedSchema(operation) is { } schema)
+                    AddTypeName(typeNames, schema);
 
-            if (generator.GetTypeName(schema.ActualSchema) is { Length: > 0 } typeName)
-                typeNames.Add(typeName);
+                foreach (var parameter in pathParameters.Concat(operation.ActualParameters))
+                {
+                    if (parameter.Kind == OpenApiParameterKind.Query &&
+                        parameter.Style == OpenApiParameterStyle.DeepObject)
+                        AddTypeName(typeNames, parameter.ActualSchema);
+                }
+            }
         }
 
         return typeNames;
@@ -61,6 +66,12 @@ internal sealed class ReflectionSerializedContractSealer(CustomCSharpClientGener
         // Match NSwag's selection: JSON wins when offered, otherwise the first media type is used.
         var selected = content.Keys.FirstOrDefault(IsJson) ?? content.Keys.First();
         return IsUrlEncoded(selected) ? content[selected]?.Schema : null;
+    }
+
+    private void AddTypeName(HashSet<string> typeNames, NJsonSchema.JsonSchema schema)
+    {
+        if (generator.GetTypeName(schema.ActualSchema) is { Length: > 0 } typeName)
+            typeNames.Add(typeName);
     }
 
     private static bool IsJson(string contentType) =>
