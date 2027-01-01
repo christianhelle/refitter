@@ -112,6 +112,8 @@ internal sealed class PromoteConstrainedRequestBodyMutator : IOpenApiDocumentMut
                 AllowAdditionalProperties = false,
                 Description = schema.Description,
             };
+            foreach (var patternProperty in schema.PatternProperties)
+                promotedSchema.PatternProperties.Add(patternProperty);
             document.Components.Schemas[typeName] = promotedSchema;
 
             schema.Reference = promotedSchema;

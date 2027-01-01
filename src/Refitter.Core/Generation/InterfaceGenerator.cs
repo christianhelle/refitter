@@ -31,7 +31,7 @@ internal class InterfaceGenerator
         methodAttributeGenerator = new MethodAttributeGenerator(settings, document);
         parameterListBuilder = new ParameterListBuilder(
             settings,
-            schema => generator.GetTypeName(schema));
+            schema => generator.GetEmittedTypeName(schema));
         generator.BaseSettings.OperationNameGenerator = new OperationNameGenerator(document, settings, settings);
     }
 

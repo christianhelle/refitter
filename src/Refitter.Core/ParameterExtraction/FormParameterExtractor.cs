@@ -140,9 +140,15 @@ internal static class FormParameterExtractor
              propertySchema.ActualSchema.Type == JsonObjectType.Object) &&
             resolveSchemaTypeName?.Invoke(propertySchema.ActualSchema) is { Length: > 0 } resolvedTypeName)
         {
-            return resolvedTypeName.StartsWith("System.Collections.Generic.", StringComparison.OrdinalIgnoreCase)
-                ? resolvedTypeName.Replace("System.Collections.Generic.", string.Empty)
-                : resolvedTypeName;
+            if (resolvedTypeName.StartsWith("System.Collections.Generic.", StringComparison.OrdinalIgnoreCase))
+                resolvedTypeName = resolvedTypeName.Replace("System.Collections.Generic.", string.Empty);
+
+            if (settings.OptionalParameters &&
+                !resolvedTypeName.EndsWith('?') &&
+                propertySchema.IsNullable(SchemaType.OpenApi3))
+                resolvedTypeName += "?";
+
+            return resolvedTypeName;
         }
 
         return ParameterTypeResolver.GetCSharpType(propertySchema, settings);
