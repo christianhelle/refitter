@@ -26,6 +26,7 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
     private const string JsonPropertyNameAttribute = "System.Text.Json.Serialization.JsonPropertyName";
     private const string JsonConverterAttribute = "System.Text.Json.Serialization.JsonConverter";
     private const string JsonNumberHandlingAttribute = "System.Text.Json.Serialization.JsonNumberHandling";
+    private const string JsonConstructorAttribute = "System.Text.Json.Serialization.JsonConstructor";
     private const string WhenWritingDefault =
         "System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)";
 
@@ -41,12 +42,13 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
         }
 
         var root = CSharpSyntaxTree.ParseText(contracts).GetCompilationUnitRoot();
-        var plans = new SurrogatePlanner(root).CreatePlans();
+        var planner = new SurrogatePlanner(root);
+        var plans = planner.CreatePlans();
         if (plans.Count == 0)
             return contracts;
 
         var newLine = contracts.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        var rewritten = new DirectionalPropertyRewriter(plans, newLine).Visit(root);
+        var rewritten = new DirectionalPropertyRewriter(plans, planner.AffectedTypes, newLine).Visit(root);
         return rewritten?.ToFullString() ?? contracts;
     }
 
@@ -80,6 +82,8 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
         private readonly HashSet<TypeDeclarationSyntax> visiting = new();
         private readonly Dictionary<PropertyDeclarationSyntax, SurrogatePlan> plans = new();
 
+        public HashSet<TypeDeclarationSyntax> AffectedTypes { get; } = new();
+
         public Dictionary<PropertyDeclarationSyntax, SurrogatePlan> CreatePlans()
         {
             foreach (var declaration in types.Values)
@@ -101,7 +105,39 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
             foreach (var declaration in types.Values)
                 BuildType(declaration);
 
+            foreach (var plan in plans)
+            {
+                if (plan.Key.Parent is TypeDeclarationSyntax type)
+                    AddTypeHierarchy(type, AffectedTypes);
+            }
+
             return plans;
+        }
+
+        private void AddTypeHierarchy(
+            TypeDeclarationSyntax root,
+            HashSet<TypeDeclarationSyntax> affected)
+        {
+            var pending = new Stack<TypeDeclarationSyntax>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var current = pending.Pop();
+                if (!affected.Add(current))
+                    continue;
+
+                if (GetBaseTypeName(current) is { } baseTypeName &&
+                    types.TryGetValue(baseTypeName, out var baseDeclaration))
+                {
+                    pending.Push(baseDeclaration);
+                }
+
+                if (derivedTypes.TryGetValue(current, out var children))
+                {
+                    foreach (var child in children)
+                        pending.Push(child);
+                }
+            }
         }
 
         private HashSet<string> GetDescendantReservedNames(TypeDeclarationSyntax declaration)
@@ -292,16 +328,94 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
 
     private sealed class DirectionalPropertyRewriter(
         IReadOnlyDictionary<PropertyDeclarationSyntax, SurrogatePlan> plans,
+        HashSet<TypeDeclarationSyntax> affectedTypes,
         string newLine) : CSharpSyntaxRewriter
     {
         public override SyntaxNode? VisitClassDeclaration(ClassDeclarationSyntax node) =>
             node.WithMembers(RewriteMembers(node.Members));
 
-        public override SyntaxNode? VisitRecordDeclaration(RecordDeclarationSyntax node) =>
-            node.WithMembers(RewriteMembers(node.Members));
+        public override SyntaxNode? VisitRecordDeclaration(RecordDeclarationSyntax node)
+        {
+            var members = RewriteMembers(node.Members);
+            return node.WithMembers(
+                affectedTypes.Contains(node) ? RewriteRecordConstructors(node, members) : members);
+        }
 
         public override SyntaxNode? VisitStructDeclaration(StructDeclarationSyntax node) =>
             node.WithMembers(RewriteMembers(node.Members));
+
+        private SyntaxList<MemberDeclarationSyntax> RewriteRecordConstructors(
+            RecordDeclarationSyntax record,
+            SyntaxList<MemberDeclarationSyntax> members)
+        {
+            var constructors = members.OfType<ConstructorDeclarationSyntax>().ToList();
+            var parameterizedConstructor = constructors.FirstOrDefault(
+                constructor => HasAttribute(constructor, JsonConstructorAttribute) &&
+                               constructor.ParameterList.Parameters.Count > 0);
+            if (parameterizedConstructor is null ||
+                constructors.Any(
+                    constructor => HasAttribute(constructor, JsonConstructorAttribute) &&
+                                   constructor.ParameterList.Parameters.Count == 0))
+            {
+                return members;
+            }
+
+            var rewritten = new List<MemberDeclarationSyntax>(members.Count + 1);
+            var addedParameterless = false;
+            foreach (var member in members)
+            {
+                if (member is ConstructorDeclarationSyntax constructor &&
+                    HasAttribute(constructor, JsonConstructorAttribute) &&
+                    constructor.ParameterList.Parameters.Count > 0)
+                {
+                    if (!addedParameterless)
+                    {
+                        rewritten.Add(CreateParameterlessRecordConstructor(record, constructor));
+                        addedParameterless = true;
+                    }
+
+                    rewritten.Add(RemoveJsonConstructorAttribute(constructor));
+                }
+                else
+                {
+                    rewritten.Add(member);
+                }
+            }
+
+            return SyntaxFactory.List(rewritten);
+        }
+
+        private ConstructorDeclarationSyntax CreateParameterlessRecordConstructor(
+            RecordDeclarationSyntax record,
+            ConstructorDeclarationSyntax parameterizedConstructor)
+        {
+            var indent = GetIndentation(parameterizedConstructor);
+            var arguments = string.Join(
+                ", ",
+                parameterizedConstructor.ParameterList.Parameters.Select(_ => "default!"));
+            var text =
+                $"{newLine}{indent}[{JsonConstructorAttribute}]{newLine}" +
+                $"{indent}internal {record.Identifier.ValueText}(){newLine}" +
+                $"{indent}    : this({arguments}){newLine}" +
+                $"{indent}{{{newLine}{indent}}}{newLine}";
+            return (ConstructorDeclarationSyntax)SyntaxFactory.ParseMemberDeclaration(text)!;
+        }
+
+        private static ConstructorDeclarationSyntax RemoveJsonConstructorAttribute(
+            ConstructorDeclarationSyntax constructor)
+        {
+            var lists = new List<AttributeListSyntax>();
+            foreach (var list in constructor.AttributeLists)
+            {
+                var attributes = list.Attributes
+                    .Where(attribute => !IsAttribute(attribute, JsonConstructorAttribute))
+                    .ToList();
+                if (attributes.Count > 0)
+                    lists.Add(list.WithAttributes(SyntaxFactory.SeparatedList(attributes)));
+            }
+
+            return constructor.WithAttributeLists(SyntaxFactory.List(lists));
+        }
 
         private SyntaxList<MemberDeclarationSyntax> RewriteMembers(SyntaxList<MemberDeclarationSyntax> members)
         {
@@ -349,8 +463,11 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
                         continue;
                     }
 
-                    if (IsAttribute(attribute, JsonConverterAttribute))
+                    if (IsAttribute(attribute, JsonConverterAttribute) ||
+                        IsAttribute(attribute, JsonPropertyNameAttribute))
+                    {
                         continue;
+                    }
 
                     attributes.Add(attribute);
                 }
@@ -475,6 +592,11 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
 
     private static bool HasAttribute(PropertyDeclarationSyntax property, string name) =>
         property.AttributeLists
+            .SelectMany(list => list.Attributes)
+            .Any(attribute => IsAttribute(attribute, name));
+
+    private static bool HasAttribute(ConstructorDeclarationSyntax constructor, string name) =>
+        constructor.AttributeLists
             .SelectMany(list => list.Attributes)
             .Any(attribute => IsAttribute(attribute, name));
 

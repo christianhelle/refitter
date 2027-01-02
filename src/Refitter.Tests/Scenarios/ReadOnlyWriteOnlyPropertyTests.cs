@@ -72,6 +72,38 @@ public class ReadOnlyWriteOnlyPropertyTests
                     idRefitterJson: { type: string }
         """;
 
+    private const string SuffixCollisionSpec = """
+        openapi: 3.0.1
+        info: { title: RW11, version: v1 }
+        paths:
+          /u:
+            post:
+              operationId: CreateUser
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema: { $ref: '#/components/schemas/Order' }
+              responses: { '204': { description: ok } }
+        components:
+          schemas:
+            Order:
+              type: object
+              properties:
+                id: { type: integer, readOnly: true }
+                secret: { type: string, writeOnly: true }
+                idRef: { $ref: '#/components/schemas/Id' }
+                secretRef: { $ref: '#/components/schemas/Secret' }
+            Id:
+              type: object
+              properties:
+                value: { type: string }
+            Secret:
+              type: object
+              properties:
+                value: { type: string }
+        """;
+
     [TestMethod]
     public async Task Pre_10_Reserves_Type_And_Descendant_Names_For_Shadow_Properties()
     {
@@ -282,6 +314,36 @@ public class ReadOnlyWriteOnlyPropertyTests
 
         generatedCode.Should().Contain("internal System.Guid IdRefitterJson { get => default!; init => this.Id = value; }");
         generatedCode.Should().Contain("internal string PasswordRefitterJson { get => this.Password; set { } }");
+        generatedCode.Should().Contain("JsonConstructor");
+        generatedCode.Should().Contain("internal User()");
+        generatedCode.Should().Contain(": this(default!, default!, default!)");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Contract_Suffix_Preserves_Shadow_Member_Accesses()
+    {
+        var generatedCode = await GenerateCodeWithSpec(
+            SuffixCollisionSpec,
+            settings => settings.ContractTypeSuffix = "Dto");
+
+        generatedCode.Should().Contain("public class OrderDto");
+        generatedCode.Should().Contain("public class IdDto");
+        generatedCode.Should().Contain("public class SecretDto");
+        generatedCode.Should().Contain("set => this.Id = value;");
+        generatedCode.Should().Contain("get => this.Secret;");
+        generatedCode.Should().NotContain("this.IdDto");
+        generatedCode.Should().NotContain("this.SecretDto");
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task Pre_10_Contract_Suffix_Preserves_Shadow_Member_Accesses_Compiles()
+    {
+        var generatedCode = await GenerateCodeWithSpec(
+            SuffixCollisionSpec,
+            settings => settings.ContractTypeSuffix = "Dto");
+
+        BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
     }
 
     [TestMethod]
