@@ -105,6 +105,119 @@ public class ReadOnlyWriteOnlyPropertyTests
         """;
 
     [TestMethod]
+    public async Task Pre_10_Detects_Text_Json_Shared_With_Form_Body_As_Json_Used()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: RW13, version: v1 }
+            paths:
+              /token:
+                post:
+                  operationId: PostToken
+                  requestBody:
+                    required: true
+                    content:
+                      application/x-www-form-urlencoded:
+                        schema: { $ref: '#/components/schemas/Credentials' }
+                  responses: { '204': { description: ok } }
+              /tokenText:
+                post:
+                  operationId: PostTokenText
+                  requestBody:
+                    required: true
+                    content:
+                      text/json:
+                        schema: { $ref: '#/components/schemas/Credentials' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                Credentials:
+                  type: object
+                  properties:
+                    client_secret: { type: string, writeOnly: true }
+                    grant_type: { type: string }
+                    id: { type: integer, readOnly: true }
+            """;
+        var generatedCode = await GenerateCodeWithSpec(spec);
+
+        generatedCode.Should().Contain("RefitterWriteOnlyJsonConverter<string>");
+        generatedCode.Should().Contain("IdRefitterJson");
+        generatedCode.Should().Contain("JsonIgnore");
+        generatedCode.Should().NotContain("RefitterReadOnlyProperty");
+        generatedCode.Should().NotContain("RefitterWriteOnlyProperty");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Detects_Polymorphic_Json_Subtypes_Shared_With_DeepObject_Query()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: RW14, version: v1 }
+            paths:
+              /base:
+                post:
+                  operationId: PostBase
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/Base' }
+                  responses: { '204': { description: ok } }
+              /mapped:
+                get:
+                  operationId: SearchMapped
+                  parameters:
+                    - name: filter
+                      in: query
+                      style: deepObject
+                      explode: true
+                      required: true
+                      schema: { $ref: '#/components/schemas/ChildMapped' }
+                  responses: { '204': { description: ok } }
+              /allOf:
+                get:
+                  operationId: SearchAllOf
+                  parameters:
+                    - name: filter
+                      in: query
+                      style: deepObject
+                      explode: true
+                      required: true
+                      schema: { $ref: '#/components/schemas/ChildAllOf' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                Base:
+                  type: object
+                  discriminator:
+                    propertyName: kind
+                    mapping:
+                      mapped: '#/components/schemas/ChildMapped'
+                  properties:
+                    kind: { type: string }
+                    id: { type: integer, readOnly: true }
+                ChildMapped:
+                  allOf:
+                    - $ref: '#/components/schemas/Base'
+                    - type: object
+                      properties:
+                        mappedOnly: { type: integer, readOnly: true }
+                ChildAllOf:
+                  allOf:
+                    - $ref: '#/components/schemas/Base'
+                    - type: object
+                      properties:
+                        allOfOnly: { type: integer, readOnly: true }
+            """;
+        var generatedCode = await GenerateCodeWithSpec(spec);
+
+        generatedCode.Should().Contain("MappedOnlyRefitterJson");
+        generatedCode.Should().Contain("AllOfOnlyRefitterJson");
+        generatedCode.Should().Contain("IdRefitterJson");
+        generatedCode.Should().NotContain("RefitterReadOnlyProperty");
+    }
+
+    [TestMethod]
     public async Task Pre_10_Reserves_Type_And_Descendant_Names_For_Shadow_Properties()
     {
         var generatedCode = await GenerateCodeWithSpec(CollisionSpec);

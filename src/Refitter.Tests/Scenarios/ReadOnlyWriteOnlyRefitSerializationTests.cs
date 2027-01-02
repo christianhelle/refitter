@@ -49,6 +49,38 @@ public class ReadOnlyWriteOnlyRefitSerializationTests
                 id: { type: integer, readOnly: true }
         """;
 
+    private const string TextJsonSharedSpec = """
+        openapi: '3.0.1'
+        info: { title: FormTextJson, version: '1' }
+        paths:
+          /token:
+            post:
+              operationId: PostToken
+              requestBody:
+                required: true
+                content:
+                  application/x-www-form-urlencoded:
+                    schema: { $ref: '#/components/schemas/Credentials' }
+              responses: { '204': { description: ok } }
+          /tokenText:
+            post:
+              operationId: PostTokenText
+              requestBody:
+                required: true
+                content:
+                  text/json:
+                    schema: { $ref: '#/components/schemas/Credentials' }
+              responses: { '204': { description: ok } }
+        components:
+          schemas:
+            Credentials:
+              type: object
+              properties:
+                client_secret: { type: string, writeOnly: true }
+                grant_type: { type: string }
+                id: { type: integer, readOnly: true }
+        """;
+
     private const string SharedSpec = """
         openapi: '3.0.1'
         info: { title: FormJsonShared, version: '1' }
@@ -137,6 +169,33 @@ public class ReadOnlyWriteOnlyRefitSerializationTests
         query.Should().Contain("status=ok");
         query.Should().Contain("client_secret=sec");
         query.Should().Contain("id=3");
+    }
+
+    [TestMethod]
+    [DataRow(RefitClient.Reflection)]
+    [DataRow(RefitClient.Generated)]
+    public async Task Text_Json_Body_Keeps_Direction_When_Shared_With_Form_Body(RefitClient client)
+    {
+        var generatedCode = await GenerateCode(TextJsonSharedSpec);
+
+        var formCall = await RefitRequestCapture.SendWithContentAsync(
+            client,
+            generatedCode,
+            "IFormTextJson",
+            "PostToken",
+            assembly => [Create(assembly, "Credentials", ("ClientSecret", "shh"), ("GrantType", "client"), ("Id", 5))]);
+        formCall.Body!.Should().Contain("client_secret=shh");
+        formCall.Body!.Should().Contain("grant_type=client");
+
+        var textCall = await RefitRequestCapture.SendWithContentAsync(
+            client,
+            generatedCode,
+            "IFormTextJson",
+            "PostTokenText",
+            assembly => [Create(assembly, "Credentials", ("ClientSecret", "shh"), ("GrantType", "client"), ("Id", 5))]);
+        textCall.Body!.Should().Contain("\"client_secret\":\"shh\"");
+        textCall.Body!.Should().Contain("\"grant_type\":\"client\"");
+        textCall.Body!.Should().NotContain("\"id\"");
     }
 
     [TestMethod]
