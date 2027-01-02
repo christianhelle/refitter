@@ -209,6 +209,94 @@ public class ReadOnlyWriteOnlyRuntimeTests
         }
         """;
 
+    private const string ImmutableRecordsSpec = """
+        openapi: '3.0.1'
+        info:
+          title: 'Immutable API'
+          version: '1.0'
+        paths:
+          /records:
+            post:
+              operationId: 'CreateRecord'
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema:
+                      $ref: '#/components/schemas/Child'
+              responses:
+                '200':
+                  description: 'OK'
+                  content:
+                    application/json:
+                      schema:
+                        $ref: '#/components/schemas/Child'
+        components:
+          schemas:
+            Base:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  readOnly: true
+                count:
+                  type: integer
+                  nullable: true
+                  readOnly: true
+                secret:
+                  type: string
+                  writeOnly: true
+                pin:
+                  type: integer
+                  nullable: true
+                  writeOnly: true
+                name:
+                  type: string
+            Child:
+              allOf:
+                - $ref: '#/components/schemas/Base'
+                - type: object
+                  properties:
+                    extra:
+                      type: string
+        """;
+
+    private const string ImmutableRecordsRuntimeProgram = """
+        using System;
+        using System.Text.Json;
+        using ImmutableApi;
+
+        static void Check(bool condition, string message)
+        {
+            if (!condition)
+                throw new InvalidOperationException(message);
+        }
+
+        var baseObject = JsonSerializer.Deserialize("{\"id\":5,\"count\":7,\"secret\":\"s\",\"pin\":8,\"name\":\"b\"}", ImmutableAPISerializerContext.Default.Base)!;
+        Check(baseObject.Id == 5 && baseObject.Count == 7 && baseObject.Secret is null && baseObject.Pin is null && baseObject.Name == "b", "immutable base record deserialization failed");
+        var baseReflection = JsonSerializer.Deserialize<Base>("{\"id\":6,\"count\":8,\"secret\":\"s\",\"pin\":9,\"name\":\"br\"}")!;
+        Check(baseReflection.Id == 6 && baseReflection.Count == 8 && baseReflection.Secret is null && baseReflection.Pin is null && baseReflection.Name == "br", "immutable base record reflection deserialization failed");
+        var baseRequest = baseObject with { Secret = "bs", Pin = 9 };
+        var baseJson = JsonSerializer.Serialize(baseRequest, ImmutableAPISerializerContext.Default.Base);
+        using (var document = JsonDocument.Parse(baseJson))
+        {
+            var root = document.RootElement;
+            Check(!root.TryGetProperty("id", out _) && !root.TryGetProperty("count", out _), $"immutable base record serialized read-only properties: {baseJson}");
+            Check(root.GetProperty("secret").GetString() == "bs" && root.GetProperty("pin").GetInt32() == 9 && root.GetProperty("name").GetString() == "b", $"immutable base record lost write-only or normal properties: {baseJson}");
+        }
+
+        var child = JsonSerializer.Deserialize("{\"id\":7,\"count\":9,\"secret\":\"s\",\"pin\":10,\"name\":\"n\",\"extra\":\"e\"}", ImmutableAPISerializerContext.Default.Child)!;
+        Check(child.Id == 7 && child.Count == 9 && child.Secret is null && child.Pin is null && child.Name == "n" && child.Extra == "e", "immutable child record deserialization failed");
+        var childRequest = child with { Secret = "cs", Pin = 11 };
+        var childJson = JsonSerializer.Serialize(childRequest, ImmutableAPISerializerContext.Default.Child);
+        using (var document = JsonDocument.Parse(childJson))
+        {
+            var root = document.RootElement;
+            Check(!root.TryGetProperty("id", out _) && !root.TryGetProperty("count", out _), $"immutable child record serialized read-only properties: {childJson}");
+            Check(root.GetProperty("secret").GetString() == "cs" && root.GetProperty("pin").GetInt32() == 11 && root.GetProperty("name").GetString() == "n" && root.GetProperty("extra").GetString() == "e", $"immutable child record lost properties: {childJson}");
+        }
+        """;
+
     private const string ValuePropertySpec = """
         openapi: '3.0.1'
         info:
@@ -283,6 +371,28 @@ public class ReadOnlyWriteOnlyRuntimeTests
             });
 
         var (exitCode, output) = RunGeneratedCode(targetFramework, generatedCode, RuntimeProgram);
+
+        exitCode.Should().Be(0, output);
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DataRow("net8.0", "8.0")]
+    [DataRow("net9.0", "9.0")]
+    public async Task Pre_10_Immutable_Records_Round_Trip_On_Real_SystemTextJson_Runtime(
+        string targetFramework,
+        string jsonLibraryVersion)
+    {
+        var generatedCode = await GenerateCode(
+            ImmutableRecordsSpec,
+            "ImmutableApi",
+            decimal.Parse(jsonLibraryVersion, CultureInfo.InvariantCulture),
+            settings => settings.ImmutableRecords = true);
+
+        var (exitCode, output) = RunGeneratedCode(
+            targetFramework,
+            generatedCode,
+            ImmutableRecordsRuntimeProgram);
 
         exitCode.Should().Be(0, output);
     }
