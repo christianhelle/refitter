@@ -19,6 +19,7 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersi
 
     internal const string ReadOnlyMarker = "RefitterReadOnlyProperty";
     internal const string WriteOnlyMarker = "RefitterWriteOnlyProperty";
+    internal const string IgnoreMarker = "RefitterIgnoreProperty";
     internal const string WriteOnlyConverter = "RefitterWriteOnlyJsonConverter";
     internal const string WriteOnlyDateFormatConverter = "RefitterWriteOnlyDateFormatConverter";
 
@@ -36,7 +37,9 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersi
         var isWriteOnly = HasFlag(schema, "writeOnly", item => item.IsWriteOnly);
         if (isReadOnly && isWriteOnly)
         {
-            yield return JsonIgnoreAttribute;
+            yield return jsonLibraryVersion >= DirectionalIgnoreVersion
+                ? JsonIgnoreAttribute
+                : $"[{IgnoreMarker}]";
             yield break;
         }
 

@@ -188,8 +188,8 @@ public class ReadOnlyWriteOnlyPropertyTests
         writeOnlyCode.Should().Contain("RefitterWriteOnlyJsonConverter<string>");
         writeOnlyCode.Should().Contain("RefitterWriteOnlyDateFormatConverter");
         writeOnlyCode.Should().NotContain("RefitterReadOnlyJsonConverter");
-        writeOnlyCode.Should().Contain("internal string PasswordRefitterJson { get => Password; set { } }");
-        writeOnlyCode.Should().Contain("internal System.DateTimeOffset DayRefitterJson { get => Day; set { } }");
+        writeOnlyCode.Should().Contain("internal string PasswordRefitterJson { get => this.Password; set { } }");
+        writeOnlyCode.Should().Contain("internal System.DateTimeOffset DayRefitterJson { get => this.Day; set { } }");
     }
 
     [TestMethod]
@@ -227,8 +227,172 @@ public class ReadOnlyWriteOnlyPropertyTests
     {
         var generatedCode = await GenerateCode(settings => settings.ImmutableRecords = true);
 
-        generatedCode.Should().Contain("internal System.Guid IdRefitterJson { get => default!; init => Id = value; }");
-        generatedCode.Should().Contain("internal string PasswordRefitterJson { get => Password; set { } }");
+        generatedCode.Should().Contain("internal System.Guid IdRefitterJson { get => default!; init => this.Id = value; }");
+        generatedCode.Should().Contain("internal string PasswordRefitterJson { get => this.Password; set { } }");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Combined_ReadOnly_And_WriteOnly_Uses_Unconditional_Ignore()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: RW9, version: v1 }
+            paths:
+              /u:
+                post:
+                  operationId: CreateUser
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/User' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                User:
+                  type: object
+                  properties:
+                    secret: { type: string, readOnly: true, writeOnly: true }
+            """;
+        var generatedCode = await GenerateCodeWithSpec(spec);
+
+        generatedCode.Should().Contain("JsonIgnore]");
+        generatedCode.Should().NotContain("RefitterIgnoreProperty");
+        generatedCode.Should().NotContain("SecretRefitterJson");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Qualifies_Target_Property_Named_Value()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: RW6, version: v1 }
+            paths:
+              /u:
+                post:
+                  operationId: CreateUser
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/User' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                User:
+                  type: object
+                  properties:
+                    value: { type: integer, readOnly: true }
+            """;
+        var generatedCode = await GenerateCodeWithSpec(
+            spec,
+            settings => settings.PropertyNamingPolicy = PropertyNamingPolicy.PreserveOriginal);
+
+        generatedCode.Should().Contain("internal int valueRefitterJson { get => default!; set => this.value = value; }");
+        generatedCode.Should().NotContain("set => value = value;");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Makes_ReadOnly_Immutable_Collections_Writable_Through_Shadow_Setter()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: RW7, version: v1 }
+            paths:
+              /u:
+                post:
+                  operationId: CreateUser
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/User' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                User:
+                  type: object
+                  properties:
+                    items:
+                      type: array
+                      readOnly: true
+                      items: { type: string }
+                    map:
+                      type: object
+                      additionalProperties: { type: string }
+                      readOnly: true
+                    writeItems:
+                      type: array
+                      writeOnly: true
+                      items: { type: string }
+            """;
+        var generatedCode = await GenerateCodeWithSpec(
+            spec,
+            settings =>
+            {
+                settings.CodeGeneratorSettings ??= new CodeGeneratorSettings();
+                settings.CodeGeneratorSettings.GenerateImmutableArrayProperties = true;
+                settings.CodeGeneratorSettings.GenerateImmutableDictionaryProperties = true;
+            });
+
+        generatedCode.Should().Contain("ICollection<string> Items { get; private set; }");
+        generatedCode.Should().Contain("IDictionary<string, string> Map { get; private set; }");
+        generatedCode.Should().Contain(
+            "internal ICollection<string> ItemsRefitterJson { get => default!; set => this.Items = value; }");
+        generatedCode.Should().Contain(
+            "internal IDictionary<string, string> MapRefitterJson { get => default!; set => this.Map = value; }");
+        generatedCode.Should().Contain("ICollection<string> WriteItems { get; }");
+        generatedCode.Should().Contain(
+            "internal ICollection<string> WriteItemsRefitterJson { get => this.WriteItems; set { } }");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Reuses_Base_Shadow_Names_In_Restated_Derived_Properties()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: RW8, version: v1 }
+            paths:
+              /u:
+                post:
+                  operationId: CreateUser
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/Child' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                Base:
+                  type: object
+                  properties:
+                    id: { type: integer, readOnly: true }
+                    secret: { type: string, writeOnly: true }
+                    name: { type: string }
+                Child:
+                  allOf:
+                    - $ref: '#/components/schemas/Base'
+                    - type: object
+                      properties:
+                        id: { type: integer, readOnly: true }
+                ChildNormal:
+                  allOf:
+                    - $ref: '#/components/schemas/Base'
+                    - type: object
+                      properties:
+                        id: { type: integer }
+                        secret: { type: string }
+            """;
+        var generatedCode = await GenerateCodeWithSpec(spec);
+
+        generatedCode.Should().NotContain("IdRefitterJson2");
+        generatedCode.Should().Contain(
+            "internal new int IdRefitterJson { get => default!; set => this.Id = value; }");
+        generatedCode.Should().Contain(
+            "internal new int IdRefitterJson { get => this.Id; set => this.Id = value; }");
+        generatedCode.Should().Contain(
+            "internal new string SecretRefitterJson { get => this.Secret; set => this.Secret = value; }");
     }
 
     [TestMethod]
