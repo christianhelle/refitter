@@ -41,12 +41,53 @@ public static class RefitRequestCapture
         string code,
         string interfaceName,
         string methodName,
-        params object?[] arguments)
+        params object?[] arguments) =>
+        (await SendWithContentAsync(
+            client,
+            code,
+            interfaceName,
+            methodName,
+            _ => arguments)).Request;
+
+    /// <summary>
+    /// Calls a method of a generated Refit interface using arguments built from the compiled assembly.
+    /// </summary>
+    public static async Task<HttpRequestMessage> SendAsync(
+        RefitClient client,
+        string code,
+        string interfaceName,
+        string methodName,
+        Func<Assembly, object?[]> argumentFactory) =>
+        (await SendWithContentAsync(client, code, interfaceName, methodName, argumentFactory)).Request;
+
+    /// <summary>
+    /// Calls a method of a generated Refit interface and returns both the request and its captured body.
+    /// </summary>
+    public static async Task<CapturedRequest> SendWithContentAsync(
+        RefitClient client,
+        string code,
+        string interfaceName,
+        string methodName,
+        params object?[] arguments) =>
+        await SendWithContentAsync(
+            client,
+            code,
+            interfaceName,
+            methodName,
+            _ => arguments);
+
+    public static async Task<CapturedRequest> SendWithContentAsync(
+        RefitClient client,
+        string code,
+        string interfaceName,
+        string methodName,
+        Func<Assembly, object?[]> argumentFactory)
     {
         var assembly = Compile(code, generateClient: client == RefitClient.Generated);
         var interfaceType = assembly
             .GetTypes()
             .Single(type => type.IsInterface && type.Name == interfaceName);
+        var arguments = argumentFactory(assembly);
 
         var handler = new CapturingHandler();
         using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://localhost") };
@@ -64,7 +105,9 @@ public static class RefitRequestCapture
         };
         await (Task)task!;
 
-        return handler.Request ?? throw new InvalidOperationException("Refit did not send a request.");
+        return new CapturedRequest(
+            handler.Request ?? throw new InvalidOperationException("Refit did not send a request."),
+            handler.Body);
     }
 
     private static System.Reflection.Assembly Compile(string code, bool generateClient)
@@ -126,20 +169,51 @@ public static class RefitRequestCapture
         var clientType = assembly
             .GetTypes()
             .Single(type => type.IsClass && interfaceType.IsAssignableFrom(type));
+        var requestBuilder = RequestBuilder.ForType(interfaceType);
+        foreach (var constructor in clientType.GetConstructors(
+                     BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+        {
+            var parameters = constructor.GetParameters();
+            if (parameters.Length == 0)
+                return constructor.Invoke(null);
+            if (parameters[0].ParameterType != typeof(HttpClient))
+                continue;
+
+            var arguments = new object?[parameters.Length];
+            arguments[0] = httpClient;
+            for (var i = 1; i < parameters.Length; i++)
+            {
+                var parameterType = parameters[i].ParameterType;
+                if (parameterType.IsAssignableFrom(typeof(RefitSettings)))
+                    arguments[i] = new RefitSettings();
+                else if (parameterType.IsInstanceOfType(requestBuilder))
+                    arguments[i] = requestBuilder;
+                else if (parameters[i].HasDefaultValue)
+                    arguments[i] = parameters[i].DefaultValue;
+            }
+
+            return constructor.Invoke(arguments);
+        }
 
         return Activator.CreateInstance(clientType, httpClient, new RefitSettings())!;
     }
 
+    public sealed record CapturedRequest(HttpRequestMessage Request, string? Body);
+
     private sealed class CapturingHandler : HttpMessageHandler
     {
         public HttpRequestMessage? Request { get; private set; }
+        public string? Body { get; private set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
             Request = request;
-            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+            Body = request.Content is null
+                ? null
+                : await request.Content.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
         }
     }
 }

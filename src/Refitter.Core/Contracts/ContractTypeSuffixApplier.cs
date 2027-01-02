@@ -166,6 +166,14 @@ internal static class ContractTypeSuffixApplier
         /// </summary>
         public override SyntaxNode? VisitIdentifierName(IdentifierNameSyntax node)
         {
+            // Keep instance member access untouched even when a contract type shares its name.
+            if (node.Parent is MemberAccessExpressionSyntax memberAccess &&
+                memberAccess.Name == node &&
+                memberAccess.Expression is ThisExpressionSyntax or BaseExpressionSyntax)
+            {
+                return node;
+            }
+
             if (typeRenameMap.TryGetValue(node.Identifier.Text, out var newName))
             {
                 return SyntaxFactory.IdentifierName(newName)

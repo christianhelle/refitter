@@ -1,7 +1,10 @@
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using NJsonSchema;
 using NJsonSchema.CodeGeneration.CSharp;
 using NJsonSchema.CodeGeneration.CSharp.Models;
-using NSwag;
 
 namespace Refitter.Core;
 
@@ -14,6 +17,14 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersi
 {
     private const decimal DirectionalIgnoreVersion = 10.0m;
 
+    internal const string ReadOnlyMarker = "RefitterReadOnlyProperty";
+    internal const string WriteOnlyMarker = "RefitterWriteOnlyProperty";
+    internal const string IgnoreMarker = "RefitterIgnoreProperty";
+    internal const string WriteOnlyConverter = "RefitterWriteOnlyJsonConverter";
+    internal const string WriteOnlyDateFormatConverter = "RefitterWriteOnlyDateFormatConverter";
+
+    private const string JsonIgnoreAttribute = "[System.Text.Json.Serialization.JsonIgnore]";
+
     private const string WhenWriting =
         "[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWriting)]";
 
@@ -22,48 +33,34 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersi
 
     public IEnumerable<string> CreateAttributes(PropertyModel property, JsonSchemaProperty schema)
     {
-        var isReadOnly = HasFlag(schema, "readOnly", property => property.IsReadOnly);
-        var isWriteOnly = HasFlag(schema, "writeOnly", property => property.IsWriteOnly);
+        var isReadOnly = HasFlag(schema, "readOnly", item => item.IsReadOnly);
+        var isWriteOnly = HasFlag(schema, "writeOnly", item => item.IsWriteOnly);
         if (isReadOnly && isWriteOnly)
         {
-            yield return "[System.Text.Json.Serialization.JsonIgnore]";
-            yield break;
-        }
-
-        // NJsonSchema already emits DateFormatConverter for date properties, and a second JsonConverter
-        // attribute does not compile. Pre-10 compatibility cannot compose the direction converter with it.
-        if (jsonLibraryVersion < DirectionalIgnoreVersion && property.IsDate)
-            yield break;
-
-        var propertyType = property.Type.TrimEnd('?');
-        if (isReadOnly)
-        {
             yield return jsonLibraryVersion >= DirectionalIgnoreVersion
-                ? WhenWriting
-                : $"[System.Text.Json.Serialization.JsonConverter(typeof(RefitterReadOnlyJsonConverter<{propertyType}>))]";
+                ? JsonIgnoreAttribute
+                : $"[{IgnoreMarker}]";
+            yield break;
         }
+
+        if (jsonLibraryVersion >= DirectionalIgnoreVersion)
+        {
+            if (isReadOnly)
+                yield return WhenWriting;
+
+            if (isWriteOnly)
+                yield return WhenReading;
+
+            yield break;
+        }
+
+        // System.Text.Json 8 and 9 cannot express these directions with JsonIgnore conditions. The contract
+        // rewriter turns these markers into directional shadow properties backed by standard attributes.
+        if (isReadOnly)
+            yield return $"[{ReadOnlyMarker}]";
 
         if (isWriteOnly)
-        {
-            yield return jsonLibraryVersion >= DirectionalIgnoreVersion
-                ? WhenReading
-                : $"[System.Text.Json.Serialization.JsonConverter(typeof(RefitterWriteOnlyJsonConverter<{propertyType}>))]";
-        }
-    }
-
-    internal static bool HasDirectionalProperties(OpenApiDocument document)
-    {
-        var found = false;
-        SchemaWalker.TraverseDocumentSchemas(
-            document,
-            schema =>
-            {
-                if (!found && schema.Properties?.Values.Any(
-                        property => HasFlag(property, "readOnly", item => item.IsReadOnly) ||
-                                    HasFlag(property, "writeOnly", item => item.IsWriteOnly)) == true)
-                    found = true;
-            });
-        return found;
+            yield return $"[{WriteOnlyMarker}]";
     }
 
     private static bool HasFlag(
@@ -84,38 +81,95 @@ internal sealed class ReadOnlyWriteOnlyAttributeFactory(decimal jsonLibraryVersi
                 (value is string text && string.Equals(text, "true", StringComparison.OrdinalIgnoreCase)));
     }
 
-    internal static string CreateConverterSource(string contractsNamespace) => $$"""
-        namespace {{contractsNamespace}}
+    internal static string CreateConverterSource(string contractsNamespace, string contracts)
+    {
+        var includeWriteOnly = contracts.Contains($"{WriteOnlyConverter}<", StringComparison.Ordinal);
+        var includeDateFormat = contracts.Contains(WriteOnlyDateFormatConverter, StringComparison.Ordinal);
+        if (!includeWriteOnly && !includeDateFormat)
+            return string.Empty;
+
+        var source = new StringBuilder();
+        source.AppendLine($"namespace {contractsNamespace}");
+        source.AppendLine("{");
+        if (includeWriteOnly)
         {
-            internal sealed class RefitterReadOnlyJsonConverter<T> : global::System.Text.Json.Serialization.JsonConverter<T>
-            {
-                public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
-                    => global::System.Text.Json.JsonSerializer.Deserialize(ref reader, GetTypeInfo(options))!;
-
-                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options)
-                    => global::System.Text.Json.JsonSerializer.Serialize(writer, default(T), GetTypeInfo(options));
-
-                private static global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> GetTypeInfo(global::System.Text.Json.JsonSerializerOptions options)
-                    => options.GetTypeInfo(typeof(T)) as global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>
-                       ?? throw new global::System.InvalidOperationException("Missing JSON type metadata for converter.");
-            }
-
-            internal sealed class RefitterWriteOnlyJsonConverter<T> : global::System.Text.Json.Serialization.JsonConverter<T>
-            {
-                public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+            source.AppendLine($$"""
+                internal sealed class {{WriteOnlyConverter}}<T> : global::System.Text.Json.Serialization.JsonConverter<T>
                 {
-                    if (!reader.TrySkip())
-                        throw new global::System.Text.Json.JsonException("Unable to skip write-only JSON value.");
-                    return default!;
+                    public override T Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+                    {
+                        if (!reader.TrySkip())
+                            throw new global::System.Text.Json.JsonException("Unable to skip write-only JSON value.");
+                        return default!;
+                    }
+
+                    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options)
+                        => global::System.Text.Json.JsonSerializer.Serialize(writer, value, GetTypeInfo(options));
+
+                    private static global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> GetTypeInfo(global::System.Text.Json.JsonSerializerOptions options)
+                        => options.GetTypeInfo(typeof(T)) as global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>
+                           ?? throw new global::System.InvalidOperationException("Missing JSON type metadata for converter.");
                 }
-
-                public override void Write(global::System.Text.Json.Utf8JsonWriter writer, T value, global::System.Text.Json.JsonSerializerOptions options)
-                    => global::System.Text.Json.JsonSerializer.Serialize(writer, value, GetTypeInfo(options));
-
-                private static global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> GetTypeInfo(global::System.Text.Json.JsonSerializerOptions options)
-                    => options.GetTypeInfo(typeof(T)) as global::System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>
-                       ?? throw new global::System.InvalidOperationException("Missing JSON type metadata for converter.");
-            }
+                """);
         }
-        """;
+
+        if (includeDateFormat && FindDateFormatConverter(contracts) is { } dateFormatConverter)
+        {
+            source.AppendLine($$"""
+                internal sealed class {{WriteOnlyDateFormatConverter}} : {{dateFormatConverter.TypeName}}
+                {
+                    public override {{dateFormatConverter.ValueType}} Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+                    {
+                        if (!reader.TrySkip())
+                            throw new global::System.Text.Json.JsonException("Unable to skip write-only JSON value.");
+                        return default!;
+                    }
+                }
+                """);
+        }
+
+        source.AppendLine("}");
+        return source.ToString();
+    }
+
+    private static DateFormatConverterInfo? FindDateFormatConverter(string contracts)
+    {
+        var root = CSharpSyntaxTree.ParseText(contracts).GetCompilationUnitRoot();
+        foreach (var declaration in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
+        {
+            if (!declaration.Identifier.ValueText.StartsWith("DateFormatConverter", StringComparison.Ordinal) ||
+                GetBaseConverterType(declaration) is not { } valueType)
+            {
+                continue;
+            }
+
+            return new DateFormatConverterInfo(declaration.Identifier.ValueText, valueType);
+        }
+
+        return null;
+    }
+
+    private static string? GetBaseConverterType(ClassDeclarationSyntax declaration)
+    {
+        if (declaration.BaseList?.Types.FirstOrDefault()?.Type is not { } baseType)
+            return null;
+
+        var generic = baseType switch
+        {
+            GenericNameSyntax name => name,
+            QualifiedNameSyntax { Right: GenericNameSyntax name } => name,
+            AliasQualifiedNameSyntax { Name: GenericNameSyntax name } => name,
+            _ => null,
+        };
+        if (generic is null ||
+            generic.Identifier.ValueText != "JsonConverter" ||
+            generic.TypeArgumentList.Arguments.Count != 1)
+        {
+            return null;
+        }
+
+        return generic.TypeArgumentList.Arguments[0].WithoutTrivia().ToString();
+    }
+
+    private sealed record DateFormatConverterInfo(string TypeName, string ValueType);
 }
