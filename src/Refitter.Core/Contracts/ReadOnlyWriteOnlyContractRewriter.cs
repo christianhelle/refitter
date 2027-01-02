@@ -11,7 +11,8 @@ namespace Refitter.Core;
 /// <c>JsonIgnore(WhenWritingDefault)</c>, which express both directions without a property converter
 /// that cannot omit a property once its name has already been written.
 /// </summary>
-internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcessor
+internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenerator generator)
+    : IContractsPostProcessor
 {
     private const decimal DirectionalIgnoreVersion = 10.0m;
 
@@ -42,7 +43,10 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
         }
 
         var root = CSharpSyntaxTree.ParseText(contracts).GetCompilationUnitRoot();
-        var planner = new SurrogatePlanner(root);
+        var reflectionSerializedTypes =
+            ReflectionSerializedContractSealer.GetReflectionSerializedTypeNames(document, generator);
+        var jsonBodyTypes = ReflectionSerializedContractSealer.GetJsonBodyTypeNames(document, generator);
+        var planner = new SurrogatePlanner(root, reflectionSerializedTypes, jsonBodyTypes);
         var plans = planner.CreatePlans();
         if (plans.Count == 0)
             return contracts;
@@ -58,15 +62,21 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
         WriteOnly,
         ReadWrite,
         Ignore,
+        Public,
+        PublicWriteOnly,
     }
 
     private sealed record SurrogatePlan(
         string Name,
         bool Hide,
         PropertyDirection Direction,
-        bool EnsureWritableMain);
+        bool EnsureWritableMain,
+        bool KeepJsonPropertyName);
 
-    private sealed class SurrogatePlanner(CompilationUnitSyntax root)
+    private sealed class SurrogatePlanner(
+        CompilationUnitSyntax root,
+        HashSet<string> reflectionSerializedTypes,
+        HashSet<string> jsonBodyTypes)
     {
         private readonly Dictionary<string, TypeDeclarationSyntax> types = root.DescendantNodes()
             .OfType<TypeDeclarationSyntax>()
@@ -81,6 +91,8 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
         private readonly HashSet<TypeDeclarationSyntax> collectingDescendants = new();
         private readonly HashSet<TypeDeclarationSyntax> visiting = new();
         private readonly Dictionary<PropertyDeclarationSyntax, SurrogatePlan> plans = new();
+        private HashSet<string> expandedReflectionSerializedTypes = new(StringComparer.Ordinal);
+        private HashSet<string> expandedJsonBodyTypes = new(StringComparer.Ordinal);
 
         public HashSet<TypeDeclarationSyntax> AffectedTypes { get; } = new();
 
@@ -102,16 +114,44 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
                 }
             }
 
+            expandedReflectionSerializedTypes = ExpandToBaseTypes(reflectionSerializedTypes);
+            expandedJsonBodyTypes = ExpandToBaseTypes(jsonBodyTypes);
+
             foreach (var declaration in types.Values)
                 BuildType(declaration);
 
             foreach (var plan in plans)
             {
+                if (plan.Value.Direction is PropertyDirection.Public or PropertyDirection.PublicWriteOnly)
+                    continue;
+
                 if (plan.Key.Parent is TypeDeclarationSyntax type)
                     AddTypeHierarchy(type, AffectedTypes);
             }
 
             return plans;
+        }
+
+        private HashSet<string> ExpandToBaseTypes(HashSet<string> typeNames)
+        {
+            var expanded = new HashSet<string>(typeNames, StringComparer.Ordinal);
+            foreach (var declaration in types.Values)
+            {
+                if (!expanded.Contains(declaration.Identifier.ValueText))
+                    continue;
+
+                var current = declaration;
+                var visited = new HashSet<TypeDeclarationSyntax>();
+                while (visited.Add(current) &&
+                       GetBaseTypeName(current) is { } baseTypeName &&
+                       types.TryGetValue(baseTypeName, out var baseDeclaration))
+                {
+                    expanded.Add(baseTypeName);
+                    current = baseDeclaration;
+                }
+            }
+
+            return expanded;
         }
 
         private void AddTypeHierarchy(
@@ -188,6 +228,14 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
             combinedMemberNames.Add(declaration.Identifier.ValueText);
             combinedMemberNames.UnionWith(GetDescendantReservedNames(declaration));
 
+            var typeName = declaration.Identifier.ValueText;
+            var isReflectionSerialized = expandedReflectionSerializedTypes.Contains(typeName);
+            var isJsonBody = expandedJsonBodyTypes.Contains(typeName);
+            var isReflectionOnly = isReflectionSerialized && !isJsonBody;
+            var keepJsonPropertyName = isReflectionSerialized &&
+                                       isJsonBody &&
+                                       declaration is not RecordDeclarationSyntax;
+
             var effectiveMap = new Dictionary<string, string>(baseMap, StringComparer.Ordinal);
             var generatedNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in declaration.Members.OfType<PropertyDeclarationSyntax>())
@@ -199,6 +247,21 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
                 var inheritedSurrogate = jsonName is not null && baseMap.TryGetValue(jsonName, out var baseSurrogate)
                     ? baseSurrogate
                     : null;
+                if (isReflectionOnly)
+                {
+                    if (hasIgnore || hasReadOnly || hasWriteOnly)
+                    {
+                        plans[property] = new SurrogatePlan(
+                            string.Empty,
+                            false,
+                            PropertyDirection.Public,
+                            false,
+                            false);
+                    }
+
+                    continue;
+                }
+
                 if (!hasIgnore && !hasReadOnly && !hasWriteOnly && inheritedSurrogate is null)
                     continue;
 
@@ -209,13 +272,25 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
                         : hasWriteOnly
                             ? PropertyDirection.WriteOnly
                             : PropertyDirection.ReadWrite;
+                if (isReflectionSerialized && isJsonBody && direction == PropertyDirection.WriteOnly)
+                {
+                    plans[property] = new SurrogatePlan(
+                        string.Empty,
+                        false,
+                        PropertyDirection.PublicWriteOnly,
+                        false,
+                        false);
+                    continue;
+                }
+
                 if (direction == PropertyDirection.Ignore && inheritedSurrogate is null)
                 {
                     plans[property] = new SurrogatePlan(
                         string.Empty,
                         false,
                         direction,
-                        false);
+                        false,
+                        keepJsonPropertyName);
                     continue;
                 }
 
@@ -242,7 +317,8 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
                     hide,
                     direction,
                     direction is PropertyDirection.ReadOnly or PropertyDirection.ReadWrite &&
-                    !HasWritableAccessor(property));
+                    !HasWritableAccessor(property),
+                    keepJsonPropertyName);
             }
 
             var memberNames = new HashSet<string>(inheritedMemberNames, StringComparer.Ordinal);
@@ -392,7 +468,8 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
             var indent = GetIndentation(parameterizedConstructor);
             var arguments = string.Join(
                 ", ",
-                parameterizedConstructor.ParameterList.Parameters.Select(_ => "default!"));
+                parameterizedConstructor.ParameterList.Parameters.Select(
+                    parameter => $"default({parameter.Type!.WithoutTrivia()})!"));
             var text =
                 $"{newLine}{indent}[{JsonConstructorAttribute}]{newLine}" +
                 $"{indent}internal {record.Identifier.ValueText}(){newLine}" +
@@ -425,8 +502,11 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
                 if (member is PropertyDeclarationSyntax property && plans.TryGetValue(property, out var plan))
                 {
                     rewritten.Add(RewriteMainProperty(property, plan));
-                    if (plan.Direction != PropertyDirection.Ignore || plan.Hide)
+                    if (plan.Direction is not (PropertyDirection.Public or PropertyDirection.PublicWriteOnly) &&
+                        (plan.Direction != PropertyDirection.Ignore || plan.Hide))
+                    {
                         rewritten.Add(CreateSurrogateProperty(property, plan));
+                    }
                 }
                 else if (member is TypeDeclarationSyntax nestedType)
                 {
@@ -445,6 +525,18 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
             PropertyDeclarationSyntax property,
             SurrogatePlan plan)
         {
+            if (plan.Direction == PropertyDirection.Public)
+            {
+                return RemoveAttributes(
+                    property,
+                    attribute => IsAttribute(attribute, ReadOnlyMarker) ||
+                                 IsAttribute(attribute, WriteOnlyMarker) ||
+                                 IsAttribute(attribute, IgnoreMarker));
+            }
+
+            if (plan.Direction == PropertyDirection.PublicWriteOnly)
+                return RewritePublicWriteOnlyProperty(property);
+
             var hadMarker = HasAttribute(property, ReadOnlyMarker) ||
                             HasAttribute(property, WriteOnlyMarker) ||
                             HasAttribute(property, IgnoreMarker);
@@ -464,7 +556,7 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
                     }
 
                     if (IsAttribute(attribute, JsonConverterAttribute) ||
-                        IsAttribute(attribute, JsonPropertyNameAttribute))
+                        (!plan.KeepJsonPropertyName && IsAttribute(attribute, JsonPropertyNameAttribute)))
                     {
                         continue;
                     }
@@ -508,6 +600,85 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
             }
 
             return updated;
+        }
+
+        private PropertyDeclarationSyntax RewritePublicWriteOnlyProperty(PropertyDeclarationSyntax property)
+        {
+            var originalAttributes = property.AttributeLists
+                .SelectMany(list => list.Attributes)
+                .ToList();
+            var converterAttributes = originalAttributes
+                .Where(attribute => IsAttribute(attribute, JsonConverterAttribute))
+                .ToList();
+            var updated = RemoveAttributes(
+                property,
+                attribute => IsAttribute(attribute, ReadOnlyMarker) ||
+                             IsAttribute(attribute, WriteOnlyMarker) ||
+                             IsAttribute(attribute, IgnoreMarker) ||
+                             IsAttribute(attribute, JsonConverterAttribute));
+            var converterLists = new List<AttributeListSyntax>();
+            if (converterAttributes.Any(
+                    attribute => IsDateFormatConverterAttribute(attribute.WithoutTrivia().ToString())))
+            {
+                converterLists.Add(CreateJsonConverterAttributeList(WriteOnlyDateFormatConverter));
+            }
+            else if (converterAttributes.Count > 0)
+            {
+                converterLists.AddRange(
+                    converterAttributes.Select(
+                        attribute => SyntaxFactory.AttributeList(
+                            SyntaxFactory.SingletonSeparatedList(attribute.WithoutTrivia()))));
+            }
+            else
+            {
+                var propertyType = property.Type.WithoutTrivia().ToString();
+                converterLists.Add(CreateJsonConverterAttributeList($"{WriteOnlyConverter}<{propertyType}>"));
+            }
+
+            var lists = updated.AttributeLists.ToList();
+            var indent = GetIndentation(property);
+            foreach (var converterList in converterLists)
+            {
+                var leading = lists.Count == 0
+                    ? property.GetLeadingTrivia()
+                    : SyntaxFactory.TriviaList(SyntaxFactory.Whitespace(indent));
+                lists.Add(
+                    converterList
+                        .WithLeadingTrivia(leading)
+                        .WithTrailingTrivia(SyntaxFactory.EndOfLine(newLine)));
+            }
+
+            return updated.WithAttributeLists(SyntaxFactory.List(lists));
+        }
+
+        private static PropertyDeclarationSyntax RemoveAttributes(
+            PropertyDeclarationSyntax property,
+            Func<AttributeSyntax, bool> shouldRemove)
+        {
+            var lists = new List<AttributeListSyntax>();
+            foreach (var list in property.AttributeLists)
+            {
+                var attributes = list.Attributes
+                    .Where(attribute => !shouldRemove(attribute))
+                    .ToList();
+                if (attributes.Count > 0)
+                    lists.Add(list.WithAttributes(SyntaxFactory.SeparatedList(attributes)));
+            }
+
+            return property.WithAttributeLists(SyntaxFactory.List(lists));
+        }
+
+        private static AttributeListSyntax CreateJsonConverterAttributeList(string converterType)
+        {
+            var attribute = SyntaxFactory.Attribute(
+                SyntaxFactory.ParseName(JsonConverterAttribute),
+                SyntaxFactory.AttributeArgumentList(
+                    SyntaxFactory.SingletonSeparatedList(
+                        SyntaxFactory.AttributeArgument(
+                            SyntaxFactory.TypeOfExpression(
+                                SyntaxFactory.ParseTypeName(converterType))))));
+            return SyntaxFactory.AttributeList(
+                SyntaxFactory.SingletonSeparatedList(attribute));
         }
 
         private PropertyDeclarationSyntax CreateSurrogateProperty(

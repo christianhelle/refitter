@@ -156,7 +156,7 @@ public class RefitGenerator(
                 new EnumStringConverterInjector(),
                 new ClassBaseRecordConverter(),
                 new ReflectionSerializedContractSealer(generator),
-                new ReadOnlyWriteOnlyContractRewriter(),
+                new ReadOnlyWriteOnlyContractRewriter(generator),
             ]);
 
         return pipeline.Run(document, settings, generator);

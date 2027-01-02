@@ -259,6 +259,13 @@ public class ReadOnlyWriteOnlyRuntimeTests
                   properties:
                     extra:
                       type: string
+            SingleInt:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                  readOnly: true
         """;
 
     private const string ImmutableRecordsRuntimeProgram = """
@@ -284,6 +291,11 @@ public class ReadOnlyWriteOnlyRuntimeTests
             Check(!root.TryGetProperty("id", out _) && !root.TryGetProperty("count", out _), $"immutable base record serialized read-only properties: {baseJson}");
             Check(root.GetProperty("secret").GetString() == "bs" && root.GetProperty("pin").GetInt32() == 9 && root.GetProperty("name").GetString() == "b", $"immutable base record lost write-only or normal properties: {baseJson}");
         }
+
+        var single = JsonSerializer.Deserialize("{\"id\":5}", ImmutableAPISerializerContext.Default.SingleInt)!;
+        Check(single.Id == 5, "immutable single-property record deserialization failed");
+        var singleJson = JsonSerializer.Serialize(single, ImmutableAPISerializerContext.Default.SingleInt);
+        Check(!singleJson.Contains("\"id\"", StringComparison.Ordinal), $"immutable single-property record serialized read-only id: {singleJson}");
 
         var child = JsonSerializer.Deserialize("{\"id\":7,\"count\":9,\"secret\":\"s\",\"pin\":10,\"name\":\"n\",\"extra\":\"e\"}", ImmutableAPISerializerContext.Default.Child)!;
         Check(child.Id == 7 && child.Count == 9 && child.Secret is null && child.Pin is null && child.Name == "n" && child.Extra == "e", "immutable child record deserialization failed");

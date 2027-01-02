@@ -15,7 +15,7 @@ internal sealed class ReflectionSerializedContractSealer(CustomCSharpClientGener
 {
     public string Process(OpenApiDocument document, RefitGeneratorSettings settings, string contracts)
     {
-        var typeNames = GetReflectionSerializedTypeNames(document);
+        var typeNames = GetReflectionSerializedTypeNames(document, generator);
         if (typeNames.Count == 0)
             return contracts;
 
@@ -34,7 +34,9 @@ internal sealed class ReflectionSerializedContractSealer(CustomCSharpClientGener
         return rewritten!.ToFullString();
     }
 
-    private HashSet<string> GetReflectionSerializedTypeNames(OpenApiDocument document)
+    internal static HashSet<string> GetReflectionSerializedTypeNames(
+        OpenApiDocument document,
+        CustomCSharpClientGenerator generator)
     {
         var typeNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var pathItem in document.Paths.Values.Where(pathItem => pathItem != null))
@@ -43,18 +45,97 @@ internal sealed class ReflectionSerializedContractSealer(CustomCSharpClientGener
             foreach (var operation in pathItem.Values.Where(operation => operation != null))
             {
                 if (GetUrlEncodedSchema(operation) is { } schema)
-                    AddTypeName(typeNames, schema);
+                    AddTypeName(typeNames, schema, generator);
 
                 foreach (var parameter in pathParameters.Concat(operation.ActualParameters))
                 {
                     if (parameter.Kind == OpenApiParameterKind.Query &&
                         parameter.Style == OpenApiParameterStyle.DeepObject)
-                        AddTypeName(typeNames, parameter.ActualSchema);
+                        AddTypeName(typeNames, parameter.ActualSchema, generator);
                 }
             }
         }
 
         return typeNames;
+    }
+
+    internal static HashSet<string> GetJsonBodyTypeNames(
+        OpenApiDocument document,
+        CustomCSharpClientGenerator generator)
+    {
+        var typeNames = new HashSet<string>(StringComparer.Ordinal);
+        var visited = new HashSet<NJsonSchema.JsonSchema>(JsonSchemaReferenceComparer.Instance);
+        foreach (var pathItem in document.Paths.Values.Where(pathItem => pathItem != null))
+        {
+            var pathParameters = pathItem.Parameters ?? [];
+            foreach (var operation in pathItem.Values.Where(operation => operation != null))
+            {
+                if (operation.ActualRequestBody?.Content is { } requestContent)
+                {
+                    foreach (var content in requestContent)
+                    {
+                        if (IsJsonMediaType(content.Key))
+                            CollectJsonSchemaTypeNames(content.Value?.Schema, generator, typeNames, visited);
+                    }
+                }
+
+                foreach (var response in operation.ActualResponses.Values)
+                {
+                    foreach (var content in response.Content)
+                    {
+                        if (IsJsonMediaType(content.Key))
+                            CollectJsonSchemaTypeNames(content.Value?.Schema, generator, typeNames, visited);
+                    }
+                }
+
+                if (operation.ActualRequestBody is null)
+                {
+                    foreach (var parameter in pathParameters.Concat(operation.ActualParameters))
+                    {
+                        if (parameter.Kind == OpenApiParameterKind.Body)
+                            CollectJsonSchemaTypeNames(parameter.ActualSchema, generator, typeNames, visited);
+                    }
+                }
+            }
+        }
+
+        return typeNames;
+    }
+
+    private static void CollectJsonSchemaTypeNames(
+        NJsonSchema.JsonSchema? schema,
+        CustomCSharpClientGenerator generator,
+        HashSet<string> typeNames,
+        HashSet<NJsonSchema.JsonSchema> visited)
+    {
+        if (schema is null)
+            return;
+
+        var actual = schema.ActualSchema;
+        if (actual is null || !visited.Add(actual))
+            return;
+
+        if (generator.GetTypeName(actual) is { Length: > 0 } typeName)
+            typeNames.Add(typeName);
+
+        CollectJsonSchemaTypeNames(actual.AdditionalItemsSchema, generator, typeNames, visited);
+        CollectJsonSchemaTypeNames(actual.AdditionalPropertiesSchema, generator, typeNames, visited);
+        CollectJsonSchemaTypeNames(actual.Item, generator, typeNames, visited);
+        CollectJsonSchemaTypeNames(actual.Not, generator, typeNames, visited);
+        foreach (var item in actual.Items)
+            CollectJsonSchemaTypeNames(item, generator, typeNames, visited);
+        foreach (var property in actual.Properties.Values)
+            CollectJsonSchemaTypeNames(property, generator, typeNames, visited);
+        foreach (var property in actual.PatternProperties.Values)
+            CollectJsonSchemaTypeNames(property, generator, typeNames, visited);
+        foreach (var subSchema in actual.AllOf)
+            CollectJsonSchemaTypeNames(subSchema, generator, typeNames, visited);
+        foreach (var subSchema in actual.OneOf)
+            CollectJsonSchemaTypeNames(subSchema, generator, typeNames, visited);
+        foreach (var subSchema in actual.AnyOf)
+            CollectJsonSchemaTypeNames(subSchema, generator, typeNames, visited);
+        foreach (var definition in actual.Definitions.Values)
+            CollectJsonSchemaTypeNames(definition, generator, typeNames, visited);
     }
 
     private static NJsonSchema.JsonSchema? GetUrlEncodedSchema(OpenApiOperation operation)
@@ -68,7 +149,10 @@ internal sealed class ReflectionSerializedContractSealer(CustomCSharpClientGener
         return IsUrlEncoded(selected) ? content[selected]?.Schema : null;
     }
 
-    private void AddTypeName(HashSet<string> typeNames, NJsonSchema.JsonSchema schema)
+    private static void AddTypeName(
+        HashSet<string> typeNames,
+        NJsonSchema.JsonSchema schema,
+        CustomCSharpClientGenerator generator)
     {
         if (generator.GetTypeName(schema.ActualSchema) is { Length: > 0 } typeName)
             typeNames.Add(typeName);
@@ -76,6 +160,13 @@ internal sealed class ReflectionSerializedContractSealer(CustomCSharpClientGener
 
     private static bool IsJson(string contentType) =>
         MediaType(contentType).Equals("application/json", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsJsonMediaType(string contentType)
+    {
+        var mediaType = MediaType(contentType);
+        return mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase) ||
+               mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool IsUrlEncoded(string contentType) =>
         MediaType(contentType).Equals("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase);

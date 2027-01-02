@@ -316,7 +316,50 @@ public class ReadOnlyWriteOnlyPropertyTests
         generatedCode.Should().Contain("internal string PasswordRefitterJson { get => this.Password; set { } }");
         generatedCode.Should().Contain("JsonConstructor");
         generatedCode.Should().Contain("internal User()");
-        generatedCode.Should().Contain(": this(default!, default!, default!)");
+        generatedCode.Should().Contain(": this(default(System.Guid)!");
+        generatedCode.Should().NotContain(": this(default!");
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task Pre_10_Immutable_Single_Property_Records_Compile_With_Typed_Defaults()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: RW12, version: v1 }
+            paths:
+              /single:
+                post:
+                  operationId: CreateSingle
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/SingleInt' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                SingleInt:
+                  type: object
+                  required: [id]
+                  properties:
+                    id: { type: integer, readOnly: true }
+                SingleString:
+                  type: object
+                  required: [secret]
+                  properties:
+                    secret: { type: string, readOnly: true }
+            """;
+        var generatedCode = await GenerateCodeWithSpec(
+            spec,
+            settings => settings.ImmutableRecords = true);
+
+        generatedCode.Should().Contain("internal SingleInt()");
+        generatedCode.Should().Contain(": this(default(int)!)");
+        generatedCode.Should().Contain("internal SingleString()");
+        generatedCode.Should().Contain(": this(default(string)!)");
+        generatedCode.Should().NotContain(": this(default!)");
+        BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
     }
 
     [TestMethod]
