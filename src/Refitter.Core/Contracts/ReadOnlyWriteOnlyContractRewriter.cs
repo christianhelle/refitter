@@ -74,15 +74,58 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
 
         private readonly Dictionary<TypeDeclarationSyntax, Dictionary<string, string>> effectiveMaps = new();
         private readonly Dictionary<TypeDeclarationSyntax, HashSet<string>> allMemberNames = new();
+        private readonly Dictionary<TypeDeclarationSyntax, List<TypeDeclarationSyntax>> derivedTypes = new();
+        private readonly Dictionary<TypeDeclarationSyntax, HashSet<string>> descendantReservedNames = new();
+        private readonly HashSet<TypeDeclarationSyntax> collectingDescendants = new();
         private readonly HashSet<TypeDeclarationSyntax> visiting = new();
         private readonly Dictionary<PropertyDeclarationSyntax, SurrogatePlan> plans = new();
 
         public Dictionary<PropertyDeclarationSyntax, SurrogatePlan> CreatePlans()
         {
             foreach (var declaration in types.Values)
+            {
+                if (GetBaseTypeName(declaration) is { } baseTypeName &&
+                    types.TryGetValue(baseTypeName, out var baseDeclaration) &&
+                    baseDeclaration != declaration)
+                {
+                    if (!derivedTypes.TryGetValue(baseDeclaration, out var children))
+                    {
+                        children = [];
+                        derivedTypes[baseDeclaration] = children;
+                    }
+
+                    children.Add(declaration);
+                }
+            }
+
+            foreach (var declaration in types.Values)
                 BuildType(declaration);
 
             return plans;
+        }
+
+        private HashSet<string> GetDescendantReservedNames(TypeDeclarationSyntax declaration)
+        {
+            if (descendantReservedNames.TryGetValue(declaration, out var cached))
+                return cached;
+
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            if (!collectingDescendants.Add(declaration))
+                return names;
+
+            if (derivedTypes.TryGetValue(declaration, out var children))
+            {
+                foreach (var child in children)
+                {
+                    names.Add(child.Identifier.ValueText);
+                    names.UnionWith(GetDeclaredMemberNames(child));
+                    names.UnionWith(GetDescendantReservedNames(child));
+                }
+            }
+
+            collectingDescendants.Remove(declaration);
+            descendantReservedNames[declaration] = names;
+            return names;
         }
 
         private Dictionary<string, string> BuildType(TypeDeclarationSyntax declaration)
@@ -106,6 +149,8 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
             var declaredMemberNames = GetDeclaredMemberNames(declaration);
             var combinedMemberNames = new HashSet<string>(inheritedMemberNames, StringComparer.Ordinal);
             combinedMemberNames.UnionWith(declaredMemberNames);
+            combinedMemberNames.Add(declaration.Identifier.ValueText);
+            combinedMemberNames.UnionWith(GetDescendantReservedNames(declaration));
 
             var effectiveMap = new Dictionary<string, string>(baseMap, StringComparer.Ordinal);
             var generatedNames = new HashSet<string>(StringComparer.Ordinal);
@@ -167,6 +212,7 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter : IContractsPostProcesso
             var memberNames = new HashSet<string>(inheritedMemberNames, StringComparer.Ordinal);
             memberNames.UnionWith(declaredMemberNames);
             memberNames.UnionWith(generatedNames);
+            memberNames.Add(declaration.Identifier.ValueText);
             allMemberNames[declaration] = memberNames;
             effectiveMaps[declaration] = effectiveMap;
             visiting.Remove(declaration);

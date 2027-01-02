@@ -40,6 +40,59 @@ public class ReadOnlyWriteOnlyPropertyTests
                 name: { type: string }
         """;
 
+    private const string CollisionSpec = """
+        openapi: 3.0.1
+        info: { title: RW10, version: v1 }
+        paths:
+          /u:
+            post:
+              operationId: CreateUser
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema: { $ref: '#/components/schemas/Child' }
+              responses: { '204': { description: ok } }
+        components:
+          schemas:
+            IdRefitterJson:
+              type: object
+              properties:
+                id: { type: integer, readOnly: true }
+            Base:
+              type: object
+              properties:
+                id: { type: integer, readOnly: true }
+            Child:
+              allOf:
+                - $ref: '#/components/schemas/Base'
+                - type: object
+                  properties:
+                    id: { type: integer, readOnly: true }
+                    idRefitterJson: { type: string }
+        """;
+
+    [TestMethod]
+    public async Task Pre_10_Reserves_Type_And_Descendant_Names_For_Shadow_Properties()
+    {
+        var generatedCode = await GenerateCodeWithSpec(CollisionSpec);
+
+        generatedCode.Should().Contain("public class IdRefitterJson");
+        generatedCode.Should().Contain("internal int IdRefitterJson2 { get => default!; set => this.Id = value; }");
+        generatedCode.Should().NotContain("internal int IdRefitterJson { get => default!; set => this.Id = value; }");
+        generatedCode.Should().Contain("public string IdRefitterJson { get; set; }");
+        generatedCode.Should().Contain("internal new int IdRefitterJson2 { get => default!; set => this.Id = value; }");
+    }
+
+    [TestMethod]
+    [TestCategory("Integration")]
+    public async Task Pre_10_Shadow_Properties_Avoid_Type_And_Declared_Member_Collisions()
+    {
+        var generatedCode = await GenerateCodeWithSpec(CollisionSpec);
+
+        BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
+    }
+
     [TestMethod]
     public async Task Can_Generate_Code()
     {
