@@ -115,7 +115,7 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenera
             }
 
             expandedReflectionSerializedTypes = ExpandToBaseTypes(reflectionSerializedTypes);
-            expandedJsonBodyTypes = ExpandToBaseTypes(jsonBodyTypes);
+            expandedJsonBodyTypes = ExpandJsonBodyTypes(jsonBodyTypes);
 
             foreach (var declaration in types.Values)
                 BuildType(declaration);
@@ -148,6 +148,27 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenera
                 {
                     expanded.Add(baseTypeName);
                     current = baseDeclaration;
+                }
+            }
+
+            return expanded;
+        }
+
+        private HashSet<string> ExpandJsonBodyTypes(HashSet<string> typeNames)
+        {
+            var expanded = ExpandToBaseTypes(typeNames);
+            var pending = new Queue<TypeDeclarationSyntax>(
+                types.Values.Where(declaration => expanded.Contains(declaration.Identifier.ValueText)));
+            while (pending.Count > 0)
+            {
+                var current = pending.Dequeue();
+                if (!derivedTypes.TryGetValue(current, out var children))
+                    continue;
+
+                foreach (var child in children)
+                {
+                    if (expanded.Add(child.Identifier.ValueText))
+                        pending.Enqueue(child);
                 }
             }
 
@@ -204,6 +225,24 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenera
             return names;
         }
 
+        private sealed record PropertyState(
+            string? JsonName,
+            bool HasIgnore,
+            bool HasReadOnly,
+            bool HasWriteOnly,
+            string? InheritedSurrogate)
+        {
+            public bool HasDirectionalMarker => HasIgnore || HasReadOnly || HasWriteOnly;
+        }
+
+        private sealed record TypePlanContext(
+            bool IsReflectionSerialized,
+            bool IsJsonBody,
+            bool IsReflectionOnly,
+            bool KeepJsonPropertyName,
+            Dictionary<string, string> BaseMap,
+            HashSet<string> CombinedMemberNames);
+
         private Dictionary<string, string> BuildType(TypeDeclarationSyntax declaration)
         {
             if (effectiveMaps.TryGetValue(declaration, out var cachedMap))
@@ -212,123 +251,236 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenera
             if (!visiting.Add(declaration))
                 return new Dictionary<string, string>(StringComparer.Ordinal);
 
-            var baseMap = new Dictionary<string, string>(StringComparer.Ordinal);
-            var inheritedMemberNames = new HashSet<string>(StringComparer.Ordinal);
-            if (GetBaseTypeName(declaration) is { } baseTypeName &&
-                types.TryGetValue(baseTypeName, out var baseDeclaration) &&
-                baseDeclaration != declaration)
+            var baseInfo = GetBaseTypeInfo(declaration);
+            var declaredMemberNames = GetDeclaredMemberNames(declaration);
+            var combinedMemberNames = CreateCombinedMemberNames(
+                declaration,
+                baseInfo.InheritedMemberNames,
+                declaredMemberNames);
+            var context = CreateTypePlanContext(declaration, baseInfo.BaseMap, combinedMemberNames);
+            var effectiveMap = new Dictionary<string, string>(baseInfo.BaseMap, StringComparer.Ordinal);
+            var generatedNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in declaration.Members.OfType<PropertyDeclarationSyntax>())
             {
-                baseMap = new Dictionary<string, string>(BuildType(baseDeclaration), StringComparer.Ordinal);
-                inheritedMemberNames = new HashSet<string>(allMemberNames[baseDeclaration], StringComparer.Ordinal);
+                AddPlanForProperty(property, context, effectiveMap, generatedNames);
             }
 
-            var declaredMemberNames = GetDeclaredMemberNames(declaration);
+            StoreTypeResult(
+                declaration,
+                baseInfo.InheritedMemberNames,
+                declaredMemberNames,
+                generatedNames,
+                effectiveMap);
+            visiting.Remove(declaration);
+            return effectiveMap;
+        }
+
+        private (Dictionary<string, string> BaseMap, HashSet<string> InheritedMemberNames) GetBaseTypeInfo(
+            TypeDeclarationSyntax declaration)
+        {
+            if (GetBaseTypeName(declaration) is not { } baseTypeName ||
+                !types.TryGetValue(baseTypeName, out var baseDeclaration) ||
+                baseDeclaration == declaration)
+            {
+                return (
+                    new Dictionary<string, string>(StringComparer.Ordinal),
+                    new HashSet<string>(StringComparer.Ordinal));
+            }
+
+            return (
+                new Dictionary<string, string>(BuildType(baseDeclaration), StringComparer.Ordinal),
+                new HashSet<string>(allMemberNames[baseDeclaration], StringComparer.Ordinal));
+        }
+
+        private HashSet<string> CreateCombinedMemberNames(
+            TypeDeclarationSyntax declaration,
+            HashSet<string> inheritedMemberNames,
+            HashSet<string> declaredMemberNames)
+        {
             var combinedMemberNames = new HashSet<string>(inheritedMemberNames, StringComparer.Ordinal);
             combinedMemberNames.UnionWith(declaredMemberNames);
             combinedMemberNames.Add(declaration.Identifier.ValueText);
             combinedMemberNames.UnionWith(GetDescendantReservedNames(declaration));
+            return combinedMemberNames;
+        }
 
+        private TypePlanContext CreateTypePlanContext(
+            TypeDeclarationSyntax declaration,
+            Dictionary<string, string> baseMap,
+            HashSet<string> combinedMemberNames)
+        {
             var typeName = declaration.Identifier.ValueText;
             var isReflectionSerialized = expandedReflectionSerializedTypes.Contains(typeName);
             var isJsonBody = expandedJsonBodyTypes.Contains(typeName);
-            var isReflectionOnly = isReflectionSerialized && !isJsonBody;
-            var keepJsonPropertyName = isReflectionSerialized &&
-                                       isJsonBody &&
-                                       declaration is not RecordDeclarationSyntax;
+            return new TypePlanContext(
+                isReflectionSerialized,
+                isJsonBody,
+                isReflectionSerialized && !isJsonBody,
+                isReflectionSerialized && isJsonBody && declaration is not RecordDeclarationSyntax,
+                baseMap,
+                combinedMemberNames);
+        }
 
-            var effectiveMap = new Dictionary<string, string>(baseMap, StringComparer.Ordinal);
-            var generatedNames = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var property in declaration.Members.OfType<PropertyDeclarationSyntax>())
+        private void AddPlanForProperty(
+            PropertyDeclarationSyntax property,
+            TypePlanContext context,
+            Dictionary<string, string> effectiveMap,
+            HashSet<string> generatedNames)
+        {
+            var state = GetPropertyState(property, context.BaseMap);
+            if (context.IsReflectionOnly)
             {
-                var jsonName = GetJsonPropertyName(property);
-                var hasIgnore = HasAttribute(property, IgnoreMarker);
-                var hasReadOnly = !hasIgnore && HasAttribute(property, ReadOnlyMarker);
-                var hasWriteOnly = !hasIgnore && HasAttribute(property, WriteOnlyMarker);
-                var inheritedSurrogate = jsonName is not null && baseMap.TryGetValue(jsonName, out var baseSurrogate)
-                    ? baseSurrogate
-                    : null;
-                if (isReflectionOnly)
-                {
-                    if (hasIgnore || hasReadOnly || hasWriteOnly)
-                    {
-                        plans[property] = new SurrogatePlan(
-                            string.Empty,
-                            false,
-                            PropertyDirection.Public,
-                            false,
-                            false);
-                    }
-
-                    continue;
-                }
-
-                if (!hasIgnore && !hasReadOnly && !hasWriteOnly && inheritedSurrogate is null)
-                    continue;
-
-                var direction = hasIgnore
-                    ? PropertyDirection.Ignore
-                    : hasReadOnly
-                        ? PropertyDirection.ReadOnly
-                        : hasWriteOnly
-                            ? PropertyDirection.WriteOnly
-                            : PropertyDirection.ReadWrite;
-                if (isReflectionSerialized && isJsonBody && direction == PropertyDirection.WriteOnly)
-                {
-                    plans[property] = new SurrogatePlan(
-                        string.Empty,
-                        false,
-                        PropertyDirection.PublicWriteOnly,
-                        false,
-                        false);
-                    continue;
-                }
-
-                if (direction == PropertyDirection.Ignore && inheritedSurrogate is null)
-                {
-                    plans[property] = new SurrogatePlan(
-                        string.Empty,
-                        false,
-                        direction,
-                        false,
-                        keepJsonPropertyName);
-                    continue;
-                }
-
-                string surrogateName;
-                bool hide;
-                if (inheritedSurrogate is not null)
-                {
-                    surrogateName = inheritedSurrogate;
-                    hide = true;
-                }
-                else
-                {
-                    surrogateName = CreateUniqueSurrogateName(property, combinedMemberNames);
-                    combinedMemberNames.Add(surrogateName);
-                    hide = false;
-                }
-
-                generatedNames.Add(surrogateName);
-                if (jsonName is not null)
-                    effectiveMap[jsonName] = surrogateName;
-
-                plans[property] = new SurrogatePlan(
-                    surrogateName,
-                    hide,
-                    direction,
-                    direction is PropertyDirection.ReadOnly or PropertyDirection.ReadWrite &&
-                    !HasWritableAccessor(property),
-                    keepJsonPropertyName);
+                AddReflectionOnlyPlan(property, state);
+                return;
             }
 
+            if (!state.HasDirectionalMarker && state.InheritedSurrogate is null)
+                return;
+
+            var direction = GetPropertyDirection(state);
+            if (TryAddPublicWriteOnlyPlan(property, direction, context) ||
+                TryAddIgnorePlan(property, state, direction, context))
+            {
+                return;
+            }
+
+            AddShadowPlan(property, state, direction, context, effectiveMap, generatedNames);
+        }
+
+        private void AddReflectionOnlyPlan(PropertyDeclarationSyntax property, PropertyState state)
+        {
+            if (state.HasDirectionalMarker)
+            {
+                plans[property] = new SurrogatePlan(
+                    string.Empty,
+                    false,
+                    PropertyDirection.Public,
+                    false,
+                    false);
+            }
+        }
+
+        private static PropertyState GetPropertyState(
+            PropertyDeclarationSyntax property,
+            Dictionary<string, string> baseMap)
+        {
+            var jsonName = GetJsonPropertyName(property);
+            var hasIgnore = HasAttribute(property, IgnoreMarker);
+            var hasReadOnly = !hasIgnore && HasAttribute(property, ReadOnlyMarker);
+            var hasWriteOnly = !hasIgnore && HasAttribute(property, WriteOnlyMarker);
+            var inheritedSurrogate = jsonName is not null && baseMap.TryGetValue(jsonName, out var baseSurrogate)
+                ? baseSurrogate
+                : null;
+            return new PropertyState(
+                jsonName,
+                hasIgnore,
+                hasReadOnly,
+                hasWriteOnly,
+                inheritedSurrogate);
+        }
+
+        private static PropertyDirection GetPropertyDirection(PropertyState state)
+        {
+            if (state.HasIgnore)
+                return PropertyDirection.Ignore;
+            if (state.HasReadOnly)
+                return PropertyDirection.ReadOnly;
+            if (state.HasWriteOnly)
+                return PropertyDirection.WriteOnly;
+            return PropertyDirection.ReadWrite;
+        }
+
+        private bool TryAddPublicWriteOnlyPlan(
+            PropertyDeclarationSyntax property,
+            PropertyDirection direction,
+            TypePlanContext context)
+        {
+            if (!context.IsReflectionSerialized || !context.IsJsonBody || direction != PropertyDirection.WriteOnly)
+                return false;
+
+            plans[property] = new SurrogatePlan(
+                string.Empty,
+                false,
+                PropertyDirection.PublicWriteOnly,
+                false,
+                false);
+            return true;
+        }
+
+        private bool TryAddIgnorePlan(
+            PropertyDeclarationSyntax property,
+            PropertyState state,
+            PropertyDirection direction,
+            TypePlanContext context)
+        {
+            if (direction != PropertyDirection.Ignore || state.InheritedSurrogate is not null)
+                return false;
+
+            plans[property] = new SurrogatePlan(
+                string.Empty,
+                false,
+                direction,
+                false,
+                context.KeepJsonPropertyName);
+            return true;
+        }
+
+        private void AddShadowPlan(
+            PropertyDeclarationSyntax property,
+            PropertyState state,
+            PropertyDirection direction,
+            TypePlanContext context,
+            Dictionary<string, string> effectiveMap,
+            HashSet<string> generatedNames)
+        {
+            var (surrogateName, hide) = ResolveSurrogateName(
+                property,
+                state.InheritedSurrogate,
+                context.CombinedMemberNames);
+            generatedNames.Add(surrogateName);
+            if (state.JsonName is not null)
+                effectiveMap[state.JsonName] = surrogateName;
+
+            plans[property] = new SurrogatePlan(
+                surrogateName,
+                hide,
+                direction,
+                NeedsWritableMain(direction, property),
+                context.KeepJsonPropertyName);
+        }
+
+        private static (string SurrogateName, bool Hide) ResolveSurrogateName(
+            PropertyDeclarationSyntax property,
+            string? inheritedSurrogate,
+            HashSet<string> combinedMemberNames)
+        {
+            if (inheritedSurrogate is not null)
+                return (inheritedSurrogate, true);
+
+            var surrogateName = CreateUniqueSurrogateName(property, combinedMemberNames);
+            combinedMemberNames.Add(surrogateName);
+            return (surrogateName, false);
+        }
+
+        private static bool NeedsWritableMain(
+            PropertyDirection direction,
+            PropertyDeclarationSyntax property) =>
+            direction is PropertyDirection.ReadOnly or PropertyDirection.ReadWrite &&
+            !HasWritableAccessor(property);
+
+        private void StoreTypeResult(
+            TypeDeclarationSyntax declaration,
+            HashSet<string> inheritedMemberNames,
+            HashSet<string> declaredMemberNames,
+            HashSet<string> generatedNames,
+            Dictionary<string, string> effectiveMap)
+        {
             var memberNames = new HashSet<string>(inheritedMemberNames, StringComparer.Ordinal);
             memberNames.UnionWith(declaredMemberNames);
             memberNames.UnionWith(generatedNames);
             memberNames.Add(declaration.Identifier.ValueText);
             allMemberNames[declaration] = memberNames;
             effectiveMaps[declaration] = effectiveMap;
-            visiting.Remove(declaration);
-            return effectiveMap;
         }
 
         private static string CreateUniqueSurrogateName(
@@ -508,9 +660,10 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenera
                         rewritten.Add(CreateSurrogateProperty(property, plan));
                     }
                 }
-                else if (member is TypeDeclarationSyntax nestedType)
+                else if (member is TypeDeclarationSyntax nestedType &&
+                         Visit(nestedType) is MemberDeclarationSyntax rewrittenNested)
                 {
-                    rewritten.Add((MemberDeclarationSyntax)Visit(nestedType)!);
+                    rewritten.Add(rewrittenNested);
                 }
                 else
                 {
@@ -523,99 +676,121 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenera
 
         private PropertyDeclarationSyntax RewriteMainProperty(
             PropertyDeclarationSyntax property,
+            SurrogatePlan plan) =>
+            plan.Direction switch
+            {
+                PropertyDirection.Public => RemoveAttributes(property, IsMarkerAttribute),
+                PropertyDirection.PublicWriteOnly => RewritePublicWriteOnlyProperty(property),
+                _ => RewriteShadowMainProperty(property, plan),
+            };
+
+        private static bool IsMarkerAttribute(AttributeSyntax attribute) =>
+            IsAttribute(attribute, ReadOnlyMarker) ||
+            IsAttribute(attribute, WriteOnlyMarker) ||
+            IsAttribute(attribute, IgnoreMarker);
+
+        private PropertyDeclarationSyntax RewriteShadowMainProperty(
+            PropertyDeclarationSyntax property,
             SurrogatePlan plan)
         {
-            if (plan.Direction == PropertyDirection.Public)
-            {
-                return RemoveAttributes(
-                    property,
-                    attribute => IsAttribute(attribute, ReadOnlyMarker) ||
-                                 IsAttribute(attribute, WriteOnlyMarker) ||
-                                 IsAttribute(attribute, IgnoreMarker));
-            }
+            var hadMarker = HasAnyMarkerAttribute(property);
+            var lists = CreateShadowMainAttributeLists(property, plan);
+            if (!hadMarker)
+                AddJsonIgnoreAttributeList(property, lists);
 
-            if (plan.Direction == PropertyDirection.PublicWriteOnly)
-                return RewritePublicWriteOnlyProperty(property);
+            var updated = property.WithAttributeLists(SyntaxFactory.List(lists));
+            return plan.EnsureWritableMain
+                ? EnsureWritableAccessor(updated, property)
+                : updated;
+        }
 
-            var hadMarker = HasAttribute(property, ReadOnlyMarker) ||
-                            HasAttribute(property, WriteOnlyMarker) ||
-                            HasAttribute(property, IgnoreMarker);
+        private List<AttributeListSyntax> CreateShadowMainAttributeLists(
+            PropertyDeclarationSyntax property,
+            SurrogatePlan plan)
+        {
             var lists = new List<AttributeListSyntax>();
             foreach (var list in property.AttributeLists)
             {
                 var attributes = new List<AttributeSyntax>();
                 foreach (var attribute in list.Attributes)
                 {
-                    if (IsAttribute(attribute, ReadOnlyMarker) ||
-                        IsAttribute(attribute, WriteOnlyMarker) ||
-                        IsAttribute(attribute, IgnoreMarker))
+                    if (IsMarkerAttribute(attribute))
                     {
-                        attributes.Add(
-                            SyntaxFactory.Attribute(SyntaxFactory.ParseName(JsonIgnoreAttribute)));
+                        attributes.Add(CreateJsonIgnoreAttribute());
                         continue;
                     }
 
-                    if (IsAttribute(attribute, JsonConverterAttribute) ||
-                        (!plan.KeepJsonPropertyName && IsAttribute(attribute, JsonPropertyNameAttribute)))
-                    {
+                    if (ShouldRemoveMainAttribute(attribute, plan))
                         continue;
-                    }
 
                     attributes.Add(attribute);
                 }
 
                 if (attributes.Count > 0)
-                {
                     lists.Add(list.WithAttributes(SyntaxFactory.SeparatedList(attributes)));
-                }
             }
 
-            if (!hadMarker)
-            {
-                var ignoreList = SyntaxFactory.AttributeList(
-                    SyntaxFactory.SingletonSeparatedList(
-                        SyntaxFactory.Attribute(SyntaxFactory.ParseName(JsonIgnoreAttribute))));
-                ignoreList = ignoreList
-                    .WithLeadingTrivia(
-                        lists.Count == 0
-                            ? property.GetLeadingTrivia()
-                            : SyntaxFactory.TriviaList(SyntaxFactory.Whitespace(GetIndentation(property))))
-                    .WithTrailingTrivia(SyntaxFactory.EndOfLine(newLine));
-                lists.Add(ignoreList);
-            }
+            return lists;
+        }
 
-            var updated = property.WithAttributeLists(SyntaxFactory.List(lists));
-            if (plan.EnsureWritableMain &&
-                updated.AccessorList is { } accessorList &&
-                !HasWritableAccessor(property))
-            {
-                var setter = SyntaxFactory.AccessorDeclaration(SyntaxKind.SetAccessorDeclaration)
-                    .WithModifiers(
-                        SyntaxFactory.TokenList(
-                            SyntaxFactory.Token(SyntaxKind.PrivateKeyword)
-                                .WithTrailingTrivia(SyntaxFactory.Space)))
-                    .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.SemicolonToken))
-                    .WithTrailingTrivia(SyntaxFactory.Space);
-                updated = updated.WithAccessorList(accessorList.AddAccessors(setter));
-            }
+        private static bool ShouldRemoveMainAttribute(AttributeSyntax attribute, SurrogatePlan plan) =>
+            IsAttribute(attribute, JsonConverterAttribute) ||
+            (!plan.KeepJsonPropertyName && IsAttribute(attribute, JsonPropertyNameAttribute));
 
-            return updated;
+        private static AttributeSyntax CreateJsonIgnoreAttribute() =>
+            SyntaxFactory.Attribute(SyntaxFactory.ParseName(JsonIgnoreAttribute));
+
+        private void AddJsonIgnoreAttributeList(
+            PropertyDeclarationSyntax property,
+            List<AttributeListSyntax> lists)
+        {
+            var ignoreList = SyntaxFactory.AttributeList(
+                SyntaxFactory.SingletonSeparatedList(CreateJsonIgnoreAttribute()));
+            var leading = lists.Count == 0
+                ? property.GetLeadingTrivia()
+                : SyntaxFactory.TriviaList(SyntaxFactory.Whitespace(GetIndentation(property)));
+            lists.Add(
+                ignoreList
+                    .WithLeadingTrivia(leading)
+                    .WithTrailingTrivia(SyntaxFactory.EndOfLine(newLine)));
+        }
+
+        private static PropertyDeclarationSyntax EnsureWritableAccessor(
+            PropertyDeclarationSyntax updated,
+            PropertyDeclarationSyntax original)
+        {
+            if (updated.AccessorList is not { } accessorList || HasWritableAccessor(original))
+                return updated;
+
+            var setter = SyntaxFactory.AccessorDeclaration(SyntaxKind.SetAccessorDeclaration)
+                .WithModifiers(
+                    SyntaxFactory.TokenList(
+                        SyntaxFactory.Token(SyntaxKind.PrivateKeyword)
+                            .WithTrailingTrivia(SyntaxFactory.Space)))
+                .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.SemicolonToken))
+                .WithTrailingTrivia(SyntaxFactory.Space);
+            return updated.WithAccessorList(accessorList.AddAccessors(setter));
         }
 
         private PropertyDeclarationSyntax RewritePublicWriteOnlyProperty(PropertyDeclarationSyntax property)
         {
-            var originalAttributes = property.AttributeLists
-                .SelectMany(list => list.Attributes)
-                .ToList();
-            var converterAttributes = originalAttributes
-                .Where(attribute => IsAttribute(attribute, JsonConverterAttribute))
-                .ToList();
+            var converterLists = CreatePublicWriteOnlyConverterLists(property);
             var updated = RemoveAttributes(
                 property,
-                attribute => IsAttribute(attribute, ReadOnlyMarker) ||
-                             IsAttribute(attribute, WriteOnlyMarker) ||
-                             IsAttribute(attribute, IgnoreMarker) ||
+                attribute => IsMarkerAttribute(attribute) ||
                              IsAttribute(attribute, JsonConverterAttribute));
+            return AddAttributeLists(
+                updated,
+                property,
+                converterLists);
+        }
+
+        private List<AttributeListSyntax> CreatePublicWriteOnlyConverterLists(PropertyDeclarationSyntax property)
+        {
+            var converterAttributes = property.AttributeLists
+                .SelectMany(list => list.Attributes)
+                .Where(attribute => IsAttribute(attribute, JsonConverterAttribute))
+                .ToList();
             var converterLists = new List<AttributeListSyntax>();
             if (converterAttributes.Any(
                     attribute => IsDateFormatConverterAttribute(attribute.WithoutTrivia().ToString())))
@@ -635,16 +810,26 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenera
                 converterLists.Add(CreateJsonConverterAttributeList($"{WriteOnlyConverter}<{propertyType}>"));
             }
 
+            return converterLists;
+        }
+
+        private PropertyDeclarationSyntax AddAttributeLists(
+            PropertyDeclarationSyntax updated,
+            PropertyDeclarationSyntax original,
+            IReadOnlyList<AttributeListSyntax> addedLists)
+        {
+            if (addedLists.Count == 0)
+                return updated;
+
             var lists = updated.AttributeLists.ToList();
-            var indent = GetIndentation(property);
-            foreach (var converterList in converterLists)
+            var indent = GetIndentation(original);
+            foreach (var list in addedLists)
             {
                 var leading = lists.Count == 0
-                    ? property.GetLeadingTrivia()
+                    ? original.GetLeadingTrivia()
                     : SyntaxFactory.TriviaList(SyntaxFactory.Whitespace(indent));
                 lists.Add(
-                    converterList
-                        .WithLeadingTrivia(leading)
+                    list.WithLeadingTrivia(leading)
                         .WithTrailingTrivia(SyntaxFactory.EndOfLine(newLine)));
             }
 
@@ -745,9 +930,6 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenera
             return CreateSurrogateProperty(indent, attributes, declaration);
         }
 
-        private static string GetHideModifier(SurrogatePlan plan) =>
-            plan.Hide ? "new " : string.Empty;
-
         private PropertyDeclarationSyntax CreateSurrogateProperty(
             string indent,
             IReadOnlyList<string> attributes,
@@ -759,25 +941,59 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenera
             var text = newLine + attributeLines + newLine + indent + declaration + newLine;
             return (PropertyDeclarationSyntax)SyntaxFactory.ParseMemberDeclaration(text)!;
         }
+
+        private static string GetHideModifier(SurrogatePlan plan) =>
+            plan.Hide ? "new " : string.Empty;
+
+        private static bool HasAnyMarkerAttribute(PropertyDeclarationSyntax property) =>
+            property.AttributeLists
+                .SelectMany(list => list.Attributes)
+                .Any(IsMarkerAttribute);
+
+        private static bool HasAttribute(ConstructorDeclarationSyntax constructor, string name) =>
+            constructor.AttributeLists
+                .SelectMany(list => list.Attributes)
+                .Any(attribute => IsAttribute(attribute, name));
+
+        private static List<string> FilterAttributes(
+            IEnumerable<AttributeSyntax> attributes,
+            string name) =>
+            attributes
+                .Where(attribute => IsAttribute(attribute, name))
+                .Select(attribute => attribute.WithoutTrivia().ToString())
+                .ToList();
+
+        private static bool IsDateFormatConverterAttribute(string attribute) =>
+            attribute.Contains("JsonConverter(", StringComparison.Ordinal) &&
+            attribute.Contains("DateFormatConverter", StringComparison.Ordinal);
+
+        private static bool HasInitAccessor(PropertyDeclarationSyntax property) =>
+            property.AccessorList?.Accessors.Any(
+                accessor => accessor.IsKind(SyntaxKind.InitAccessorDeclaration)) == true;
+
+        private static string GetIndentation(SyntaxNode node)
+        {
+            var indentation = string.Empty;
+            foreach (var trivia in node.GetLeadingTrivia())
+            {
+                if (trivia.IsKind(SyntaxKind.WhitespaceTrivia))
+                {
+                    indentation = trivia.ToString();
+                }
+                else if (trivia.IsKind(SyntaxKind.EndOfLineTrivia))
+                {
+                    indentation = string.Empty;
+                }
+            }
+
+            return indentation.Length == 0 ? "        " : indentation;
+        }
     }
 
     private static bool HasAttribute(PropertyDeclarationSyntax property, string name) =>
         property.AttributeLists
             .SelectMany(list => list.Attributes)
             .Any(attribute => IsAttribute(attribute, name));
-
-    private static bool HasAttribute(ConstructorDeclarationSyntax constructor, string name) =>
-        constructor.AttributeLists
-            .SelectMany(list => list.Attributes)
-            .Any(attribute => IsAttribute(attribute, name));
-
-    private static List<string> FilterAttributes(
-        IEnumerable<AttributeSyntax> attributes,
-        string name) =>
-        attributes
-            .Where(attribute => IsAttribute(attribute, name))
-            .Select(attribute => attribute.WithoutTrivia().ToString())
-            .ToList();
 
     private static bool IsAttribute(AttributeSyntax attribute, string name)
     {
@@ -786,33 +1002,8 @@ internal sealed class ReadOnlyWriteOnlyContractRewriter(CustomCSharpClientGenera
                attributeName.EndsWith("." + name, StringComparison.Ordinal);
     }
 
-    private static bool IsDateFormatConverterAttribute(string attribute) =>
-        attribute.Contains("JsonConverter(", StringComparison.Ordinal) &&
-        attribute.Contains("DateFormatConverter", StringComparison.Ordinal);
-
-    private static bool HasInitAccessor(PropertyDeclarationSyntax property) =>
-        property.AccessorList?.Accessors.Any(accessor => accessor.IsKind(SyntaxKind.InitAccessorDeclaration)) == true;
-
     private static bool HasWritableAccessor(PropertyDeclarationSyntax property) =>
         property.AccessorList?.Accessors.Any(
             accessor => accessor.IsKind(SyntaxKind.SetAccessorDeclaration) ||
                         accessor.IsKind(SyntaxKind.InitAccessorDeclaration)) == true;
-
-    private static string GetIndentation(SyntaxNode node)
-    {
-        var indentation = string.Empty;
-        foreach (var trivia in node.GetLeadingTrivia())
-        {
-            if (trivia.IsKind(SyntaxKind.WhitespaceTrivia))
-            {
-                indentation = trivia.ToString();
-            }
-            else if (trivia.IsKind(SyntaxKind.EndOfLineTrivia))
-            {
-                indentation = string.Empty;
-            }
-        }
-
-        return indentation.Length == 0 ? "        " : indentation;
-    }
 }
