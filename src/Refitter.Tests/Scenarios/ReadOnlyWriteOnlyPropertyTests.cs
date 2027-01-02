@@ -76,14 +76,190 @@ public class ReadOnlyWriteOnlyPropertyTests
     }
 
     [TestMethod]
-    public async Task Uses_Directional_Converters_Before_System_Text_Json_10()
+    public async Task Uses_Shadow_Properties_Before_System_Text_Json_10()
     {
         var generatedCode = await GenerateCode();
 
-        generatedCode.Should().NotContain("WhenWriting");
+        generatedCode.Should().NotContain("JsonIgnoreCondition.WhenWriting)");
         generatedCode.Should().NotContain("WhenReading");
-        generatedCode.Should().Contain("RefitterReadOnlyJsonConverter");
-        generatedCode.Should().Contain("RefitterWriteOnlyJsonConverter");
+        generatedCode.Should().NotContain("RefitterReadOnlyJsonConverter");
+        generatedCode.Should().NotContain("default(T)");
+        generatedCode.Should().Contain("RefitterWriteOnlyJsonConverter<string>");
+        generatedCode.Should().Contain("JsonInclude");
+        generatedCode.Should().Contain("JsonIgnoreCondition.WhenWritingDefault");
+        generatedCode.Should().NotContain("RefitterReadOnlyProperty");
+        generatedCode.Should().NotContain("RefitterWriteOnlyProperty");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Preserves_Nullable_Value_Types_On_Directional_Converters()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: RW4, version: v1 }
+            paths:
+              /u:
+                post:
+                  operationId: CreateUser
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/User' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                User:
+                  type: object
+                  properties:
+                    count: { type: integer, nullable: true, readOnly: true }
+                    pin: { type: integer, nullable: true, writeOnly: true }
+                    enabled: { type: boolean, nullable: true, writeOnly: true }
+                    created: { type: string, format: date-time, nullable: true, readOnly: true }
+            """;
+        var generatedCode = await GenerateCodeWithSpec(spec);
+
+        generatedCode.Should().Contain("RefitterWriteOnlyJsonConverter<int?>");
+        generatedCode.Should().Contain("RefitterWriteOnlyJsonConverter<bool?>");
+        generatedCode.Should().Contain("internal int? CountRefitterJson");
+        generatedCode.Should().Contain("internal System.DateTimeOffset? CreatedRefitterJson");
+        generatedCode.Should().NotContain("RefitterReadOnlyJsonConverter<int>");
+        generatedCode.Should().NotContain("RefitterReadOnlyJsonConverter<System.DateTimeOffset>");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Does_Not_Emit_Unused_Converter_Classes()
+    {
+        const string readOnlySpec = """
+            openapi: 3.0.1
+            info: { title: RO, version: v1 }
+            paths:
+              /u:
+                post:
+                  operationId: CreateUser
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/User' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                User:
+                  type: object
+                  properties:
+                    id: { type: string, readOnly: true }
+                    day: { type: string, format: date, readOnly: true }
+            """;
+        var readOnlyCode = await GenerateCodeWithSpec(readOnlySpec);
+
+        readOnlyCode.Should().Contain("JsonInclude");
+        readOnlyCode.Should().NotContain("RefitterReadOnlyJsonConverter");
+        readOnlyCode.Should().NotContain("RefitterWriteOnlyJsonConverter");
+        readOnlyCode.Should().NotContain("RefitterWriteOnlyDateFormatConverter");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Emits_Only_The_Referenced_WriteOnly_Converters()
+    {
+        const string writeOnlySpec = """
+            openapi: 3.0.1
+            info: { title: WO, version: v1 }
+            paths:
+              /u:
+                post:
+                  operationId: CreateUser
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/User' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                User:
+                  type: object
+                  properties:
+                    password: { type: string, writeOnly: true }
+                    day: { type: string, format: date, writeOnly: true }
+            """;
+        var writeOnlyCode = await GenerateCodeWithSpec(writeOnlySpec);
+
+        writeOnlyCode.Should().Contain("RefitterWriteOnlyJsonConverter<string>");
+        writeOnlyCode.Should().Contain("RefitterWriteOnlyDateFormatConverter");
+        writeOnlyCode.Should().NotContain("RefitterReadOnlyJsonConverter");
+        writeOnlyCode.Should().Contain("internal string PasswordRefitterJson { get => Password; set { } }");
+        writeOnlyCode.Should().Contain("internal System.DateTimeOffset DayRefitterJson { get => Day; set { } }");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Date_Only_WriteOnly_Does_Not_Emit_Generic_Converter()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: WOD, version: v1 }
+            paths:
+              /u:
+                post:
+                  operationId: CreateUser
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/User' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                User:
+                  type: object
+                  properties:
+                    day: { type: string, format: date, writeOnly: true }
+            """;
+        var generatedCode = await GenerateCodeWithSpec(spec);
+
+        generatedCode.Should().Contain("RefitterWriteOnlyDateFormatConverter");
+        generatedCode.Should().NotContain("RefitterWriteOnlyJsonConverter<");
+        generatedCode.Should().NotContain("RefitterReadOnlyJsonConverter");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_Handles_Immutable_Records_With_Shadow_Properties()
+    {
+        var generatedCode = await GenerateCode(settings => settings.ImmutableRecords = true);
+
+        generatedCode.Should().Contain("internal System.Guid IdRefitterJson { get => default!; init => Id = value; }");
+        generatedCode.Should().Contain("internal string PasswordRefitterJson { get => Password; set { } }");
+    }
+
+    [TestMethod]
+    public async Task Pre_10_DateFormat_Converter_Matches_Contract_Type_Suffix()
+    {
+        const string spec = """
+            openapi: 3.0.1
+            info: { title: RW5, version: v1 }
+            paths:
+              /u:
+                post:
+                  operationId: CreateUser
+                  requestBody:
+                    required: true
+                    content:
+                      application/json:
+                        schema: { $ref: '#/components/schemas/User' }
+                  responses: { '204': { description: ok } }
+            components:
+              schemas:
+                User:
+                  type: object
+                  properties:
+                    day: { type: string, format: date, writeOnly: true }
+            """;
+        var generatedCode = await GenerateCodeWithSpec(
+            spec,
+            settings => settings.ContractTypeSuffix = "Dto");
+
+        generatedCode.Should().Contain("class RefitterWriteOnlyDateFormatConverter : DateFormatConverterDto");
+        generatedCode.Should().Contain("RefitterWriteOnlyDateFormatConverter");
     }
 
     [TestMethod]
@@ -178,9 +354,14 @@ public class ReadOnlyWriteOnlyPropertyTests
         BuildHelper.BuildCSharp(generatedCode).Should().BeTrue();
     }
 
-    private static async Task<string> GenerateCode(Action<RefitGeneratorSettings>? configure = null)
+    private static Task<string> GenerateCode(Action<RefitGeneratorSettings>? configure = null) =>
+        GenerateCodeWithSpec(OpenApiSpec, configure);
+
+    private static async Task<string> GenerateCodeWithSpec(
+        string spec,
+        Action<RefitGeneratorSettings>? configure = null)
     {
-        var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(OpenApiSpec);
+        var swaggerFile = await SwaggerFileHelper.CreateSwaggerFile(spec);
         var settings = new RefitGeneratorSettings { OpenApiPath = swaggerFile };
         configure?.Invoke(settings);
 

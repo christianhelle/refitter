@@ -123,7 +123,7 @@ public class RefitGenerator(
     public string Generate() =>
         UnicodeLineTerminatorSanitizer.Sanitize(
             MarkdownDocumentationSanitizer.EscapeGeneratedXmlDocumentation(
-                FormatSingleFile(RunPipeline(document, settings), settings, document)));
+                FormatSingleFile(RunPipeline(document, settings), settings)));
 
     /// <summary>
     /// Generates multiple files containing Refit interfaces and contracts.
@@ -156,6 +156,7 @@ public class RefitGenerator(
                 new EnumStringConverterInjector(),
                 new ClassBaseRecordConverter(),
                 new ReflectionSerializedContractSealer(generator),
+                new ReadOnlyWriteOnlyContractRewriter(),
             ]);
 
         return pipeline.Run(document, settings, generator);
@@ -163,8 +164,7 @@ public class RefitGenerator(
 
     private static string FormatSingleFile(
         GenerationResult result,
-        RefitGeneratorSettings settings,
-        OpenApiDocument document)
+        RefitGeneratorSettings settings)
     {
         var contracts = settings.GenerateClients
             ? RefitInterfaceImports
@@ -187,7 +187,7 @@ public class RefitGenerator(
 
         var formatted = ApplyContractTypeSuffix(output, settings);
         return settings.GenerateContracts
-            ? WithDirectionalConverters(formatted, settings, document)
+            ? WithDirectionalConverters(formatted, settings)
             : formatted;
     }
 
@@ -226,7 +226,7 @@ public class RefitGenerator(
         return suffixed
             .Select(
                 file => file.TypeName == TypenameConstants.Contracts
-                    ? file with { Content = WithDirectionalConverters(file.Content, settings, document) }
+                    ? file with { Content = WithDirectionalConverters(file.Content, settings) }
                     : file)
             .ToList();
     }
@@ -257,19 +257,16 @@ public class RefitGenerator(
 
     private static string WithDirectionalConverters(
         string contracts,
-        RefitGeneratorSettings settings,
-        OpenApiDocument document)
+        RefitGeneratorSettings settings)
     {
         var jsonLibraryVersion = settings.CodeGeneratorSettings?.JsonLibraryVersion ?? 8.0m;
-        if (jsonLibraryVersion >= 10.0m ||
-            string.IsNullOrWhiteSpace(contracts) ||
-            !ReadOnlyWriteOnlyAttributeFactory.HasDirectionalProperties(document))
-        {
+        if (jsonLibraryVersion >= 10.0m || string.IsNullOrWhiteSpace(contracts))
             return contracts;
-        }
 
         var contractsNamespace = settings.ContractsNamespace ?? settings.Namespace;
-        return contracts.TrimEnd() + Environment.NewLine + Environment.NewLine +
-               ReadOnlyWriteOnlyAttributeFactory.CreateConverterSource(contractsNamespace);
+        var converters = ReadOnlyWriteOnlyAttributeFactory.CreateConverterSource(contractsNamespace, contracts);
+        return string.IsNullOrWhiteSpace(converters)
+            ? contracts
+            : contracts.TrimEnd() + Environment.NewLine + Environment.NewLine + converters;
     }
 }
