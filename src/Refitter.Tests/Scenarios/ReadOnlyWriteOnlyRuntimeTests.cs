@@ -58,6 +58,11 @@ public class ReadOnlyWriteOnlyRuntimeTests
                   readOnly: true
                   items:
                     type: string
+                metadata:
+                  type: object
+                  readOnly: true
+                  additionalProperties:
+                    type: string
                 password:
                   type: string
                   writeOnly: true
@@ -75,6 +80,34 @@ public class ReadOnlyWriteOnlyRuntimeTests
                   writeOnly: true
                 name:
                   type: string
+            Base:
+              type: object
+              properties:
+                id:
+                  type: integer
+                  readOnly: true
+                secret:
+                  type: string
+                  writeOnly: true
+                name:
+                  type: string
+            ChildReadOnly:
+              allOf:
+                - $ref: '#/components/schemas/Base'
+                - type: object
+                  properties:
+                    id:
+                      type: integer
+                      readOnly: true
+            ChildNormal:
+              allOf:
+                - $ref: '#/components/schemas/Base'
+                - type: object
+                  properties:
+                    id:
+                      type: integer
+                    secret:
+                      type: string
         """;
 
     private const string RuntimeProgram = """
@@ -89,12 +122,13 @@ public class ReadOnlyWriteOnlyRuntimeTests
                 throw new InvalidOperationException(message);
         }
 
-        var responseJson = "{\"id\":5,\"count\":7,\"createdAt\":\"2020-01-02T03:04:05+00:00\",\"birthDate\":\"2020-01-02\",\"history\":[\"a\"],\"password\":\"secret\",\"pin\":8,\"secretDate\":\"2021-02-03T04:05:06+00:00\",\"secretDay\":\"2021-02-03\",\"name\":\"x\"}";
+        var responseJson = "{\"id\":5,\"count\":7,\"createdAt\":\"2020-01-02T03:04:05+00:00\",\"birthDate\":\"2020-01-02\",\"history\":[\"a\"],\"metadata\":{\"k\":\"v\"},\"password\":\"secret\",\"pin\":8,\"secretDate\":\"2021-02-03T04:05:06+00:00\",\"secretDay\":\"2021-02-03\",\"name\":\"x\"}";
         var order = JsonSerializer.Deserialize(responseJson, OrdersAPISerializerContext.Default.Order)!;
         Check(order.Id == 5 && order.Count == 7, "read-only value types were not deserialized");
         Check(order.CreatedAt == DateTimeOffset.Parse("2020-01-02T03:04:05+00:00"), "read-only nullable DateTimeOffset was not deserialized");
         Check(order.BirthDate == DateTimeOffset.Parse("2020-01-02"), "read-only date was not deserialized");
         Check(order.History.Count == 1 && order.History.First() == "a", "read-only collection was not deserialized");
+        Check(order.Metadata["k"] == "v", "read-only dictionary was not deserialized");
         Check(order.Password is null && order.Pin is null && order.SecretDate == default && order.SecretDay == default, "write-only properties were deserialized");
         Check(order.Name == "x", "normal property was not deserialized");
 
@@ -106,13 +140,43 @@ public class ReadOnlyWriteOnlyRuntimeTests
         AssertRequestJson(JsonSerializer.Serialize(order, OrdersAPISerializerContext.Default.Order), "source-generated context");
         AssertRequestJson(JsonSerializer.Serialize(order), "reflection");
 
-        var defaults = new Order { Name = "n", History = new List<string>() };
+        var defaults = new Order { Name = "n" };
         var defaultsJson = JsonSerializer.Serialize(defaults, OrdersAPISerializerContext.Default.Order);
         using (var document = JsonDocument.Parse(defaultsJson))
         {
             var root = document.RootElement;
-            foreach (var omitted in new[] { "id", "count", "createdAt", "birthDate", "history" })
+            foreach (var omitted in new[] { "id", "count", "createdAt", "birthDate", "history", "metadata" })
                 Check(!root.TryGetProperty(omitted, out _), $"default request serialized read-only property '{omitted}': {defaultsJson}");
+        }
+
+        var emptyCollections = JsonSerializer.Deserialize("{\"history\":[],\"metadata\":{},\"name\":\"n\"}", OrdersAPISerializerContext.Default.Order)!;
+        var emptyCollectionsJson = JsonSerializer.Serialize(emptyCollections, OrdersAPISerializerContext.Default.Order);
+        using (var document = JsonDocument.Parse(emptyCollectionsJson))
+        {
+            var root = document.RootElement;
+            Check(!root.TryGetProperty("history", out _), $"empty read-only collection was serialized: {emptyCollectionsJson}");
+            Check(!root.TryGetProperty("metadata", out _), $"empty read-only dictionary was serialized: {emptyCollectionsJson}");
+        }
+
+        var baseObject = JsonSerializer.Deserialize("{\"id\":9,\"secret\":\"s\",\"name\":\"b\"}", OrdersAPISerializerContext.Default.Base)!;
+        Check(baseObject.Id == 9 && baseObject.Secret is null && baseObject.Name == "b", "base directional properties failed");
+        baseObject.Secret = "bs";
+        AssertBaseRequestJson(JsonSerializer.Serialize(baseObject, OrdersAPISerializerContext.Default.Base), "base");
+
+        var childReadOnly = JsonSerializer.Deserialize("{\"id\":5,\"secret\":\"s\",\"name\":\"c\"}", OrdersAPISerializerContext.Default.ChildReadOnly)!;
+        Check(childReadOnly.Id == 5 && childReadOnly.Secret is null && childReadOnly.Name == "c", "child restated read-only property failed");
+        childReadOnly.Secret = "cs";
+        AssertBaseRequestJson(JsonSerializer.Serialize(childReadOnly, OrdersAPISerializerContext.Default.ChildReadOnly), "child read-only");
+
+        var childNormal = JsonSerializer.Deserialize("{\"id\":6,\"secret\":\"s\",\"name\":\"n\"}", OrdersAPISerializerContext.Default.ChildNormal)!;
+        Check(childNormal.Id == 6 && childNormal.Secret == "s" && childNormal.Name == "n", "child normal property override failed");
+        var childNormalJson = JsonSerializer.Serialize(childNormal, OrdersAPISerializerContext.Default.ChildNormal);
+        using (var document = JsonDocument.Parse(childNormalJson))
+        {
+            var root = document.RootElement;
+            Check(root.GetProperty("id").GetInt32() == 6, $"child normal id lost: {childNormalJson}");
+            Check(root.GetProperty("secret").GetString() == "s", $"child normal secret lost: {childNormalJson}");
+            Check(root.GetProperty("name").GetString() == "n", $"child normal name lost: {childNormalJson}");
         }
 
         const string malformedResponse = "{\"password\":{\"nested\":true},\"pin\":\"oops\",\"secretDay\":\"not-a-date\",\"name\":\"y\"}";
@@ -125,7 +189,7 @@ public class ReadOnlyWriteOnlyRuntimeTests
         {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
-            foreach (var omitted in new[] { "id", "count", "createdAt", "birthDate", "history" })
+            foreach (var omitted in new[] { "id", "count", "createdAt", "birthDate", "history", "metadata" })
                 Check(!root.TryGetProperty(omitted, out _), $"{serializer} serialized read-only property '{omitted}': {json}");
 
             Check(root.GetProperty("password").GetString() == "newsecret", $"{serializer} lost write-only string: {json}");
@@ -134,6 +198,66 @@ public class ReadOnlyWriteOnlyRuntimeTests
             Check(root.GetProperty("secretDay").GetString() == "2022-01-03", $"{serializer} lost write-only date format: {json}");
             Check(root.GetProperty("name").GetString() == "x", $"{serializer} lost normal property: {json}");
         }
+
+        static void AssertBaseRequestJson(string json, string serializer)
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            Check(!root.TryGetProperty("id", out _), $"{serializer} serialized read-only id: {json}");
+            Check(root.GetProperty("secret").GetString() == "bs" || root.GetProperty("secret").GetString() == "cs", $"{serializer} lost write-only secret: {json}");
+            Check(root.GetProperty("name").GetString() is "b" or "c", $"{serializer} lost name: {json}");
+        }
+        """;
+
+    private const string ValuePropertySpec = """
+        openapi: '3.0.1'
+        info:
+          title: 'Value API'
+          version: '1.0'
+        paths:
+          /value:
+            post:
+              operationId: 'UpdateValue'
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema:
+                      $ref: '#/components/schemas/ValueHolder'
+              responses:
+                '200':
+                  description: 'OK'
+                  content:
+                    application/json:
+                      schema:
+                        $ref: '#/components/schemas/ValueHolder'
+        components:
+          schemas:
+            ValueHolder:
+              type: object
+              properties:
+                value:
+                  type: integer
+                  readOnly: true
+        """;
+
+    private const string ValueRuntimeProgram = """
+        using System;
+        using System.Text.Json;
+        using ValueApi;
+
+        static void Check(bool condition, string message)
+        {
+            if (!condition)
+                throw new InvalidOperationException(message);
+        }
+
+        var holder = JsonSerializer.Deserialize("{\"value\":7}", ValueAPISerializerContext.Default.ValueHolder)!;
+        Check(holder.value == 7, "read-only property named value was not deserialized by source-generated context");
+        var holderReflection = JsonSerializer.Deserialize<ValueHolder>("{\"value\":8}")!;
+        Check(holderReflection.value == 8, "read-only property named value was not deserialized by reflection");
+        var json = JsonSerializer.Serialize(holder, ValueAPISerializerContext.Default.ValueHolder);
+        Check(!json.Contains("\"value\"", StringComparison.Ordinal), $"read-only value property was serialized: {json}");
         """;
 
     [TestMethod]
@@ -144,26 +268,61 @@ public class ReadOnlyWriteOnlyRuntimeTests
         string targetFramework,
         string jsonLibraryVersion)
     {
-        var generatedCode = await GenerateCode(decimal.Parse(jsonLibraryVersion, CultureInfo.InvariantCulture));
+        var generatedCode = await GenerateCode(
+            OpenApiSpec,
+            "OrdersApi",
+            decimal.Parse(jsonLibraryVersion, CultureInfo.InvariantCulture),
+            settings =>
+            {
+                settings.CodeGeneratorSettings = new CodeGeneratorSettings
+                {
+                    JsonLibraryVersion = settings.CodeGeneratorSettings!.JsonLibraryVersion,
+                    GenerateImmutableArrayProperties = true,
+                    GenerateImmutableDictionaryProperties = true
+                };
+            });
 
-        var (exitCode, output) = RunGeneratedCode(targetFramework, generatedCode);
+        var (exitCode, output) = RunGeneratedCode(targetFramework, generatedCode, RuntimeProgram);
 
         exitCode.Should().Be(0, output);
     }
 
-    private static async Task<string> GenerateCode(decimal jsonLibraryVersion)
+    [TestMethod]
+    [TestCategory("Integration")]
+    [DataRow("net8.0", "8.0")]
+    [DataRow("net9.0", "9.0")]
+    public async Task Pre_10_ReadOnly_Property_Named_Value_Is_Deserialized_With_PreserveOriginal_Naming(
+        string targetFramework,
+        string jsonLibraryVersion)
+    {
+        var generatedCode = await GenerateCode(
+            ValuePropertySpec,
+            "ValueApi",
+            decimal.Parse(jsonLibraryVersion, CultureInfo.InvariantCulture),
+            settings => settings.PropertyNamingPolicy = PropertyNamingPolicy.PreserveOriginal);
+
+        var (exitCode, output) = RunGeneratedCode(targetFramework, generatedCode, ValueRuntimeProgram);
+
+        exitCode.Should().Be(0, output);
+    }
+
+    private static async Task<string> GenerateCode(
+        string spec,
+        string @namespace,
+        decimal jsonLibraryVersion,
+        Action<RefitGeneratorSettings>? configure = null)
     {
         var workingDirectory = CreateWorkingDirectory();
         var openApiPath = Path.Combine(workingDirectory, "openapi.yml");
 
         try
         {
-            await File.WriteAllTextAsync(openApiPath, OpenApiSpec);
+            await File.WriteAllTextAsync(openApiPath, spec);
 
             var settings = new RefitGeneratorSettings
             {
                 OpenApiPath = openApiPath,
-                Namespace = "OrdersApi",
+                Namespace = @namespace,
                 GenerateClients = false,
                 GenerateJsonSerializerContext = true,
                 CodeGeneratorSettings = new CodeGeneratorSettings
@@ -171,6 +330,7 @@ public class ReadOnlyWriteOnlyRuntimeTests
                     JsonLibraryVersion = jsonLibraryVersion
                 }
             };
+            configure?.Invoke(settings);
 
             var generator = await RefitGenerator.CreateAsync(settings);
             return generator.Generate();
@@ -183,7 +343,8 @@ public class ReadOnlyWriteOnlyRuntimeTests
 
     private static (int ExitCode, string Output) RunGeneratedCode(
         string targetFramework,
-        string generatedCode)
+        string generatedCode,
+        string program)
     {
         var workingDirectory = CreateWorkingDirectory();
         var projectPath = Path.Combine(workingDirectory, "RuntimeProof.csproj");
@@ -206,7 +367,7 @@ public class ReadOnlyWriteOnlyRuntimeTests
                 </Project>
                 """);
             File.WriteAllText(generatedPath, generatedCode);
-            File.WriteAllText(programPath, RuntimeProgram);
+            File.WriteAllText(programPath, program);
 
             using var process = new Process
             {
